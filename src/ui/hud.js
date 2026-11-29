@@ -302,10 +302,12 @@ function drawHeroCrest(p, s, m, dt) {
   }
 
   // Corações (balançam quando você toma dano; pulsam com vida baixa)
+  const hasRevive = typeof stats !== 'undefined' && (stats.revivesLeft || 0) > 0;
   const hearts = Math.ceil(stats.maxHp / 2);
   let hsz = Math.round(20 * s);
   let step = hsz + Math.round(2 * s);
-  if (hearts * step > cw) { step = cw / hearts; hsz = Math.min(hsz, Math.floor(step)); }
+  const heartsMaxW = cw - (hasRevive ? Math.round(22 * s) : 0);
+  if (hearts * step > heartsMaxW) { step = Math.max(8, heartsMaxW / Math.max(1, hearts)); hsz = Math.min(hsz, Math.floor(step)); }
   const hy0 = py + Math.round(26 * s);
   const hE = hudImg('i_heart_empty'), hF = hudImg('i_heart_full');
   for (let i = 0; i < hearts; i++) {
@@ -318,6 +320,27 @@ function drawHeroCrest(p, s, m, dt) {
       if (v >= 2) ctx.drawImage(hF, Math.round(hx), Math.round(hy), hsz, hsz);
       else if (v === 1) ctx.drawImage(hF, 0, 0, hF.width / 2, hF.height, Math.round(hx), Math.round(hy), hsz / 2, hsz);
     }
+  }
+  // Distintivo dourado de Segunda Chance (escudo/fênix) junto aos corações
+  if (hasRevive) {
+    const rx = Math.round(cx + cw - 10 * s);
+    const ry = Math.round(hy0 + hsz / 2);
+    const rr = Math.round(8.5 * s);
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(rx - rr, ry - rr * 0.7);
+    ctx.lineTo(rx + rr, ry - rr * 0.7);
+    ctx.lineTo(rx + rr, ry + rr * 0.15);
+    ctx.quadraticCurveTo(rx + rr * 0.6, ry + rr * 0.85, rx, ry + rr);
+    ctx.quadraticCurveTo(rx - rr * 0.6, ry + rr * 0.85, rx - rr, ry + rr * 0.15);
+    ctx.closePath();
+    ctx.fillStyle = '#3b2406';
+    ctx.fill();
+    ctx.strokeStyle = '#ffd23f';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    uiTxt('✦', rx, ry + Math.round(3.5 * s), Math.round(9.5 * s), '#ffe875');
+    ctx.restore();
   }
 
   // Barra de EXP dourada com "fantasma" que acompanha suavemente
@@ -757,9 +780,9 @@ function drawSkillBar(p, s, m) {
 
   // Ataque (arma do personagem)
   const wt = p.char.weaponType;
-  const wImg = wt === 'orange' ? hudImg('orange_ball') : wt === 'saber' ? hudImg('i_S_Dagger03') : hudImg('terraria_star');
+  const wImg = wt === 'orange' ? hudImg('orange_ball') : wt === 'saber' ? hudImg('i_S_Dagger03') : wt === 'void_blade' ? hudImg('i_S_Magic04') : hudImg('terraria_star');
   drawSkillSlot(x, y, sz, s, {
-    label: wt === 'saber' ? 'SABRE' : wt === 'orange' ? 'LARANJA' : 'ESTRELA',
+    label: wt === 'saber' ? 'ESPADA' : wt === 'orange' ? 'LARANJA' : wt === 'void_blade' ? 'LÂMINAS' : 'ESTRELA',
     key: gp ? 'RT' : 'ESPAÇO', ready: true, img: wImg, frac: 1,
   });
   if (wt === 'saber' && SABER_COLORS[saberColorIndex]) {
@@ -887,25 +910,34 @@ function drawPerfBadge(s, m, heroBottom) {
 }
 
 // ---------------------------------------------------------------------
-//  9. SETAS FORA DA TELA (pontas de flecha; chefe = maior com caveira)
+//  9. SETAS FORA DA TELA (Boss, Goblin +timer, Bounty +timer, Santuários)
 // ---------------------------------------------------------------------
 function drawOffscreenThreatIndicators(topSafe, bottomSafe) {
   const left = enemies.length + toSpawn;
   const poi = [];
   for (const e of enemies) {
-    if (isBossType(e.type)) poi.push({ x: e.x, y: e.y, col: MED.bloodLight, big: true });
-    else if (e.type === 'goblin' || e.bounty) poi.push({ x: e.x, y: e.y, col: MED.goldLight });
-    else if (left <= 3) poi.push({ x: e.x, y: e.y, col: MED.bloodLight });
+    if (e.dead) continue;
+    if (isBossType(e.type)) {
+      poi.push({ x: e.x, y: e.y, col: MED.bloodLight, big: true, label: '☠' });
+    } else if (e.type === 'goblin') {
+      const tTxt = e.escapeT > 0 ? ' ' + Math.ceil(e.escapeT) + 's' : '';
+      poi.push({ x: e.x, y: e.y, col: MED.goldLight, label: '💰' + tTxt });
+    } else if (e.bounty) {
+      const tTxt = e.bountyT > 0 ? ' ' + Math.ceil(e.bountyT) + 's' : '';
+      poi.push({ x: e.x, y: e.y, col: '#ff6438', label: '🎯' + tTxt });
+    } else if (left <= 3) {
+      poi.push({ x: e.x, y: e.y, col: MED.bloodLight });
+    }
   }
-  for (const sh of shrines) poi.push({ x: sh.x, y: sh.y, col: sh.col });
+  for (const sh of shrines) poi.push({ x: sh.x, y: sh.y, col: sh.col, label: '✦' });
   for (const k of pickups) if (k.kind === 'chest') poi.push({ x: k.x, y: k.y, col: MED.gold });
 
-  const z = (cam && cam.zoom) || 1;
+  const z = typeof getActiveCamZoom === 'function' ? getActiveCamZoom() : ((cam && cam.zoom) || 1);
   for (const t of poi) {
     const sx = (t.x - cam.x) * z + W / 2, sy = (t.y - cam.y) * z + H / 2;
     if (sx > 24 && sx < W - 24 && sy > 24 && sy < H - 24) continue;
     const a = Math.atan2(sy - H / 2, sx - W / 2);
-    const ex = clamp(sx, 30, W - 30), ey = clamp(sy, topSafe, H - bottomSafe);
+    const ex = clamp(sx, 32, W - 32), ey = clamp(sy, topSafe, H - bottomSafe);
     const sc = t.big ? 1.5 : 1;
     ctx.save();
     ctx.translate(ex, ey); ctx.rotate(a); ctx.scale(sc, sc);
@@ -914,8 +946,35 @@ function drawOffscreenThreatIndicators(topSafe, bottomSafe) {
     ctx.beginPath(); ctx.moveTo(11, 0); ctx.lineTo(-5, -7); ctx.lineTo(-1, 0); ctx.lineTo(-5, 7); ctx.closePath();
     ctx.fillStyle = t.col; ctx.fill();
     ctx.restore();
-    if (t.big) txt('☠', ex - Math.cos(a) * 22, ey - Math.sin(a) * 22 + 4, 11, MED.bloodLight);
+    if (t.label) {
+      const lx = clamp(ex - Math.cos(a) * (t.big ? 24 : 26), 28, W - 28);
+      const ly = clamp(ey - Math.sin(a) * (t.big ? 24 : 22) + 4, topSafe, H - bottomSafe);
+      uiTxt(t.label, lx, ly, t.big ? 12 : 10, t.col, 'center', 'bold');
+    }
   }
+}
+
+function drawOnboardingStrip(s, m, skills) {
+  if (state !== 'play' || wave < 1 || wave > 2 || touch.active) return;
+  const gp = gamepadInfo.connected;
+  const msg = gp
+    ? 'L-Stick Mover  •  R-Stick Mirar  •  RT Atacar  •  LB Esquiva  •  Y Fúria'
+    : 'WASD Mover  •  Mouse/Espaço Atacar  •  Shift Esquiva  •  E/Q Fúria  •  P Pausa';
+  const fs = Math.round(clamp(10 * s, 8, 11.5));
+  ctx.save();
+  ctx.font = `bold ${fs}px ${FONT_UI}`;
+  const tw = Math.round(ctx.measureText(msg).width + 24 * s);
+  const th = Math.round(22 * s);
+  const fitsCenter = !skills || (W / 2 + tw / 2 < skills.x - 10);
+  const bx = Math.round(W / 2 - tw / 2);
+  const by = fitsCenter ? Math.round(H - m - th) : Math.round((skills ? skills.y : H - m) - th - 8 * s);
+  ctx.fillStyle = 'rgba(12, 10, 20, 0.78)';
+  ctx.fillRect(bx, by, tw, th);
+  ctx.strokeStyle = 'rgba(217, 164, 65, 0.42)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(bx + 0.5, by + 0.5, tw - 1, th - 1);
+  uiTxt(msg, W / 2, by + Math.round(th * 0.68), fs, '#e8dec8', 'center', 'bold');
+  ctx.restore();
 }
 
 // ---------------------------------------------------------------------
@@ -1024,6 +1083,7 @@ function drawHUD() {
   drawOffscreenThreatIndicators(Math.min(topSafe, H * 0.4), skills ? H - skills.y + 10 : 50);
 
   drawTouchControls();
+  drawOnboardingStrip(s, m, skills);
   drawPerfBadge(s, m, hero.bottom);
   drawAimReticle();
 }
@@ -1261,7 +1321,7 @@ function drawAimReticle() {
   }
 
   // Efeito dinâmico de recuo e bloqueio
-  const isFiring = (p.attack !== null) || mouse.down || (typeof gpState !== 'undefined' && gpState && gpState.atkDown);
+  const isFiring = (p.attack !== null) || mouse.down || (typeof gpState !== 'undefined' && gpState && gpState.attackHold);
   if (isFiring) {
     reticleKick = Math.min(1, reticleKick + 0.38);
   } else {

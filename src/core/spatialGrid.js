@@ -21,9 +21,18 @@ const _isCoarsePointer = typeof window !== 'undefined' && window.matchMedia
 
 const GFX_SETTINGS = {
   quality: _isCoarsePointer ? 'high' : 'ultra',
+  autoQuality: true,
+  shakeMode: _prefersReducedMotion ? 'soft' : 'max',
   reduceShake: _prefersReducedMotion,
   reduceFlash: _prefersReducedMotion,
   showPerf: false,
+  masterVol: 0.8,
+  sfxVol: 0.85,
+  musicVol: 0.7,
+  zoomScale: 1.0,
+  dmgNumbers: 'all',
+  autoFire: false,
+  haptics: true,
 };
 
 function loadGfxSettings() {
@@ -33,9 +42,23 @@ function loadGfxSettings() {
     const d = JSON.parse(raw);
     if (d && typeof d === 'object') {
       if (d.quality && GFX_BUDGET[d.quality]) GFX_SETTINGS.quality = d.quality;
-      if (typeof d.reduceShake === 'boolean') GFX_SETTINGS.reduceShake = d.reduceShake;
+      if (typeof d.autoQuality === 'boolean') GFX_SETTINGS.autoQuality = d.autoQuality;
+      if (d.shakeMode === 'max' || d.shakeMode === 'soft' || d.shakeMode === 'off') {
+        GFX_SETTINGS.shakeMode = d.shakeMode;
+        GFX_SETTINGS.reduceShake = d.shakeMode !== 'max';
+      } else if (typeof d.reduceShake === 'boolean') {
+        GFX_SETTINGS.reduceShake = d.reduceShake;
+        GFX_SETTINGS.shakeMode = d.reduceShake ? 'soft' : 'max';
+      }
       if (typeof d.reduceFlash === 'boolean') GFX_SETTINGS.reduceFlash = d.reduceFlash;
       if (typeof d.showPerf === 'boolean') GFX_SETTINGS.showPerf = d.showPerf;
+      if (typeof d.masterVol === 'number' && !Number.isNaN(d.masterVol)) GFX_SETTINGS.masterVol = clamp(d.masterVol, 0, 1);
+      if (typeof d.sfxVol === 'number' && !Number.isNaN(d.sfxVol)) GFX_SETTINGS.sfxVol = clamp(d.sfxVol, 0, 1);
+      if (typeof d.musicVol === 'number' && !Number.isNaN(d.musicVol)) GFX_SETTINGS.musicVol = clamp(d.musicVol, 0, 1);
+      if (typeof d.zoomScale === 'number' && !Number.isNaN(d.zoomScale)) GFX_SETTINGS.zoomScale = clamp(d.zoomScale, 0.8, 1.25);
+      if (d.dmgNumbers === 'all' || d.dmgNumbers === 'crit' || d.dmgNumbers === 'off') GFX_SETTINGS.dmgNumbers = d.dmgNumbers;
+      if (typeof d.autoFire === 'boolean') GFX_SETTINGS.autoFire = d.autoFire;
+      if (typeof d.haptics === 'boolean') GFX_SETTINGS.haptics = d.haptics;
     }
   } catch (_) {}
 }
@@ -45,9 +68,18 @@ function saveGfxSettings() {
   try {
     localStorage.setItem(GFX_STORAGE_KEY, JSON.stringify({
       quality: GFX_SETTINGS.quality,
+      autoQuality: GFX_SETTINGS.autoQuality,
+      shakeMode: GFX_SETTINGS.shakeMode,
       reduceShake: GFX_SETTINGS.reduceShake,
       reduceFlash: GFX_SETTINGS.reduceFlash,
       showPerf: GFX_SETTINGS.showPerf,
+      masterVol: GFX_SETTINGS.masterVol,
+      sfxVol: GFX_SETTINGS.sfxVol,
+      musicVol: GFX_SETTINGS.musicVol,
+      zoomScale: GFX_SETTINGS.zoomScale,
+      dmgNumbers: GFX_SETTINGS.dmgNumbers,
+      autoFire: GFX_SETTINGS.autoFire,
+      haptics: GFX_SETTINGS.haptics,
     }));
   } catch (_) {}
 }
@@ -60,23 +92,76 @@ function cycleGfxQuality() {
   const order = ['ultra', 'high', 'low'];
   const idx = order.indexOf(GFX_SETTINGS.quality);
   GFX_SETTINGS.quality = order[(idx + 1) % order.length];
+  if (typeof PERF_STATS !== 'undefined') PERF_STATS._slowSec = 0;
   saveGfxSettings();
   if (typeof applyPixiQuality === 'function') applyPixiQuality();
   if (typeof texts !== 'undefined' && typeof player !== 'undefined' && player && typeof state !== 'undefined' && state === 'play') {
     texts.push({
       x: player.x, y: player.y - 125,
       txt: 'GRÁFICOS: ' + getGfxBudget().label,
-      life: 1.3, color: '#62f6ff', size: 11,
+      life: 1.3, maxLife: 1.3, color: '#62f6ff', size: 11,
     });
   }
   return GFX_SETTINGS.quality;
 }
 
-function toggleReduceShake() {
-  GFX_SETTINGS.reduceShake = !GFX_SETTINGS.reduceShake;
-  GFX_SETTINGS.reduceFlash = GFX_SETTINGS.reduceShake;
+function cycleShakeMode() {
+  const order = ['max', 'soft', 'off'];
+  const idx = order.indexOf(GFX_SETTINGS.shakeMode);
+  GFX_SETTINGS.shakeMode = order[(idx + 1) % order.length];
+  GFX_SETTINGS.reduceShake = GFX_SETTINGS.shakeMode !== 'max';
+  GFX_SETTINGS.reduceFlash = GFX_SETTINGS.shakeMode !== 'max';
   saveGfxSettings();
+  return GFX_SETTINGS.shakeMode;
+}
+
+function toggleReduceShake() {
+  cycleShakeMode();
   return GFX_SETTINGS.reduceShake;
+}
+
+function cycleDmgNumbers() {
+  const order = ['all', 'crit', 'off'];
+  const idx = order.indexOf(GFX_SETTINGS.dmgNumbers);
+  GFX_SETTINGS.dmgNumbers = order[(idx + 1) % order.length];
+  saveGfxSettings();
+  return GFX_SETTINGS.dmgNumbers;
+}
+
+function toggleAutoFire() {
+  GFX_SETTINGS.autoFire = !GFX_SETTINGS.autoFire;
+  saveGfxSettings();
+  return GFX_SETTINGS.autoFire;
+}
+
+function cycleMasterVol() {
+  const steps = [1.0, 0.8, 0.55, 0.3, 0.0];
+  let bestIdx = 0;
+  let bestDiff = Infinity;
+  for (let i = 0; i < steps.length; i++) {
+    const diff = Math.abs(GFX_SETTINGS.masterVol - steps[i]);
+    if (diff < bestDiff) { bestDiff = diff; bestIdx = i; }
+  }
+  GFX_SETTINGS.masterVol = steps[(bestIdx + 1) % steps.length];
+  saveGfxSettings();
+  if (typeof applyAudioVolumes === 'function') applyAudioVolumes();
+  return GFX_SETTINGS.masterVol;
+}
+
+function cycleZoomScale() {
+  const steps = [0.85, 1.0, 1.15];
+  let bestIdx = 0;
+  let bestDiff = Infinity;
+  for (let i = 0; i < steps.length; i++) {
+    const diff = Math.abs(GFX_SETTINGS.zoomScale - steps[i]);
+    if (diff < bestDiff) { bestDiff = diff; bestIdx = i; }
+  }
+  GFX_SETTINGS.zoomScale = steps[(bestIdx + 1) % steps.length];
+  saveGfxSettings();
+  if (typeof cam !== 'undefined' && cam && typeof getCamZoom === 'function') {
+    cam.zoom = getCamZoom();
+  }
+  return GFX_SETTINGS.zoomScale;
 }
 
 function togglePerfMonitor() {
@@ -184,6 +269,7 @@ const GPU_FX = {
   shakeRoll: 0,
 
   shockwave(wx, wy, maxR = 260, strength = 0.042, dur = 0.44) {
+    if (GFX_SETTINGS.shakeMode === 'off') return;
     if (GFX_SETTINGS.reduceShake) {
       strength *= 0.35;
     }
@@ -211,6 +297,7 @@ const GPU_FX = {
   },
 
   chroma(amt = 0.01) {
+    if (GFX_SETTINGS.shakeMode === 'off') return;
     const scale = GFX_SETTINGS.reduceShake ? 0.25 : 1.0;
     this.chromaVal = Math.min(0.025, Math.max(this.chromaVal, amt * scale));
   },
@@ -220,6 +307,7 @@ const GPU_FX = {
   },
 
   zoomPunch(amt = 0.04) {
+    if (GFX_SETTINGS.shakeMode === 'off') return;
     const scale = GFX_SETTINGS.reduceShake ? 0.25 : 1.0;
     this.zoomPunchVal = clamp(this.zoomPunchVal + amt * scale, -0.08, 0.12);
   },
@@ -280,7 +368,12 @@ const GPU_FX = {
 
     // Trauma shake com senos incomensuráveis + snap exato ao repouso (decai em tempo real)
     const curTrauma = typeof trauma !== 'undefined' ? trauma : 0;
-    if (curTrauma > 0.001) {
+    if (GFX_SETTINGS.shakeMode === 'off') {
+      if (typeof trauma !== 'undefined') trauma = 0;
+      this.shakeX = 0;
+      this.shakeY = 0;
+      this.shakeRoll = 0;
+    } else if (curTrauma > 0.001) {
       if (typeof trauma !== 'undefined') {
         trauma = Math.max(0, trauma - 1.65 * realDt);
       }
@@ -327,6 +420,8 @@ const PERF_STATS = {
   _idx: 0,
   _count: 0,
   _recalcTimer: 0,
+  _slowSec: 0,
+  _autoCooldown: 0,
 
   recordFrame(realDt) {
     const ms = clamp(realDt * 1000, 0.5, 100);
@@ -354,6 +449,37 @@ const PERF_STATS = {
       }
       const pIdx = Math.min(this._count - 1, Math.floor(this._count * 0.95));
       this.p95Ms = this._sorted[pIdx];
+    }
+
+    // Adaptive Auto-Quality: reduz qualidade se p95 > 24ms sustentado por > 3s em jogo
+    if (this._autoCooldown > 0) {
+      this._autoCooldown = Math.max(0, this._autoCooldown - realDt);
+    } else if (
+      GFX_SETTINGS.autoQuality &&
+      typeof state !== 'undefined' && state === 'play' &&
+      GFX_SETTINGS.quality !== 'low' &&
+      this._count >= 30
+    ) {
+      if (this.p95Ms > 24) {
+        this._slowSec += realDt;
+        if (this._slowSec > 3.0) {
+          GFX_SETTINGS.quality = GFX_SETTINGS.quality === 'ultra' ? 'high' : 'low';
+          this._slowSec = 0;
+          this._autoCooldown = 6.0;
+          saveGfxSettings();
+          if (typeof applyPixiQuality === 'function') applyPixiQuality();
+          const msg = 'AUTO-QUALIDADE: ' + getGfxBudget().label;
+          if (typeof pushCallout === 'function') {
+            pushCallout(msg, '#62f6ff', 1.5);
+          } else if (typeof texts !== 'undefined' && typeof player !== 'undefined' && player) {
+            texts.push({ x: player.x, y: player.y - 125, txt: msg, life: 1.5, maxLife: 1.5, color: '#62f6ff', size: 11 });
+          }
+        }
+      } else {
+        this._slowSec = Math.max(0, this._slowSec - realDt * 1.5);
+      }
+    } else {
+      this._slowSec = 0;
     }
   },
 };

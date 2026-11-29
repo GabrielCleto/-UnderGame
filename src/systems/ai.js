@@ -25,18 +25,33 @@ function updateEnemy(e, dt) {
     collideStatic(e, e.r);
     return;
   }
-  if (!isBossType(e.type) && e.type !== 'flower' && e.type !== 'goblin' && d < 210 && d > 55) {
-    e.lungeCd = (e.lungeCd || rand(1.2, 3.0)) - dt;
-    if (e.lungeCd <= 0) {
-      e.lungeCd = rand(2.2, 4.2);
-      const side = Math.random() < 0.35 ? rand(-0.6, 0.6) : 0;
-      const la = Math.atan2(p.y - e.y, p.x - e.x) + side;
-      e.kx += Math.cos(la) * 320; e.ky += Math.sin(la) * 320;
-    }
-  }
   const ux = dx / d, uy = dy / d;
+  if (e.type === 'ghost') e.faded = (e.t % 5) > 3.6;
+  const noLunge = e.type === 'flower' || e.type === 'goblin' || e.type === 'sniper' || e.type === 'eyeball' || e.type === 'necromancer' || e.type === 'carminite_ghast' || (e.type === 'ghost' && e.faded);
+  if (!isBossType(e.type) && !noLunge) {
+    if (e.lungeWindup > 0) {
+      e.lungeWindup -= dt;
+      if (e.lungeWindup <= 0) {
+        const side = Math.random() < 0.35 ? rand(-0.6, 0.6) : 0;
+        const la = (e.lungeAng !== undefined ? e.lungeAng : Math.atan2(p.y - e.y, p.x - e.x)) + side;
+        e.kx += Math.cos(la) * 320; e.ky += Math.sin(la) * 320;
+      }
+    } else if (d < 210 && d > 55) {
+      e.lungeCd = (e.lungeCd || rand(1.2, 3.0)) - dt;
+      if (e.lungeCd <= 0) {
+        e.lungeCd = rand(2.2, 4.2);
+        e.lungeWindup = 0.25;
+        e.lungeAng = Math.atan2(p.y - e.y, p.x - e.x);
+        e.hurt = Math.max(e.hurt, 0.14);
+        fxRings.push({ kind: 'nova', x: e.x, y: e.y - 10, r: 6, maxR: e.r + 18, life: 0.25, max: 0.25, col: '#ff6b4a' });
+      }
+    }
+  } else if (e.lungeWindup > 0) {
+    e.lungeWindup = 0;
+  }
   let sx = ux * e.speed, sy = uy * e.speed;
   const slowMul = e.freezeT > 0 ? 0.3 : e.slow > 0 ? 0.55 : 1;
+  const maxSummonCap = typeof getGfxBudget === 'function' ? Math.min(getGfxBudget().maxEnemies, 80) : 80;
 
   switch (e.type) {
     case 'slime': {
@@ -51,6 +66,11 @@ function updateEnemy(e, dt) {
         e.act = -1;
         hazards.push({ kind: 'meteor', x: e.x, y: e.y, r: 72, t: 0, dur: 0.55 });
       }
+      break;
+    }
+    case 'snake': {
+      const zig = Math.sin(e.t * 10) * 105;
+      sx += -uy * zig; sy += ux * zig;
       break;
     }
     case 'viper': {
@@ -95,8 +115,12 @@ function updateEnemy(e, dt) {
       }
       break;
     case 'ghost': {
-      const cyc = e.t % 5;
-      e.faded = cyc > 3.6;
+      if (e._wasFaded && !e.faded && d < 620) {
+        const ba = Math.atan2(p.y - 35 - (e.y - e.r), dx);
+        for (let i = -1; i <= 1; i++) enemyShoot(e, ba + i * 0.22, 215, 7, 'purple');
+        beep(460, 0.1, 'sine', 0.03, 180);
+      }
+      e._wasFaded = e.faded;
       const s = 0.7 + Math.sin(e.t * 2) * 0.5;
       sx *= s; sy *= s;
       break;
@@ -109,8 +133,9 @@ function updateEnemy(e, dt) {
         const a = Math.atan2(p.y - 35 - (e.y - e.r), dx);
         enemyShoot(e, a - 0.18, 210, 8, 'purple');
         enemyShoot(e, a + 0.18, 210, 8, 'purple');
-        if (enemies.length < 55) {
-          spawnEnemy(pick(['bat', 'minislime', 'worm']), { x: e.x + rand(-45, 45), y: e.y + rand(-45, 45) }, { noElite: true });
+        if (enemies.length < Math.min(maxSummonCap, 55)) {
+          const sp = typeof safeSpawnNear === 'function' ? safeSpawnNear(e.x, e.y, 35, 70, 16) : { x: e.x + rand(-45, 45), y: e.y + rand(-45, 45) };
+          spawnEnemy(pick(['bat', 'minislime', 'worm']), sp, { noElite: true });
           burst(e.x, e.y - 24, '#d26bff', 12, 180);
         }
       }
@@ -120,18 +145,37 @@ function updateEnemy(e, dt) {
       e.shieldOn = (e.t % 4.5) > 2.6;
       if (e.shieldOn) { sx *= 0.55; sy *= 0.55; }
       e.act -= dt;
-      if (e.act <= 0 && d < 220) {
-        e.act = rand(3.0, 4.2);
-        fxRings.push({ kind: 'nova', x: e.x, y: e.y, r: 14, maxR: 110, life: 0.3, max: 0.3, col: '#ff9a2e' });
-        for (let i = 0; i < 6; i++) enemyShoot(e, (i * Math.PI) / 3, 175, 8, 'orange');
+      if (e.mode === 'warn') {
+        sx *= 0.25; sy *= 0.25;
+        if (e.act <= 0) {
+          e.mode = 'move';
+          e.act = rand(3.0, 4.2);
+          for (let i = 0; i < 6; i++) enemyShoot(e, (i * Math.PI) / 3, 175, 8, 'orange');
+        }
+      } else if (e.act <= 0 && d < 220) {
+        e.mode = 'warn';
+        e.act = 0.45;
+        fxRings.push({ kind: 'nova', x: e.x, y: e.y, r: 14, maxR: 110, life: 0.45, max: 0.45, col: '#ff9a2e' });
       }
       break;
     }
     case 'goblin': {
-      // Foge do jogador e solta moedas pelo caminho!
-      sx = -ux * e.speed; sy = -uy * e.speed;
-      if (e.x < 140 || e.x > WORLD.w - 140) sx = -uy * e.speed;
-      if (e.y < 160 || e.y > WORLD.h - 120) sy = ux * e.speed;
+      // Foge do jogador e solta moedas pelo caminho, escapando de cantos e lagos!
+      let gx = -ux, gy = -uy;
+      const nearWall = e.x < 180 || e.x > WORLD.w - 180 || e.y < 190 || e.y > WORLD.h - 150;
+      if (e.x < 180) gx += 1.15;
+      else if (e.x > WORLD.w - 180) gx -= 1.15;
+      if (e.y < 190) gy += 1.15;
+      else if (e.y > WORLD.h - 150) gy -= 1.15;
+      if (nearWall) {
+        const cx = WORLD.w / 2 - e.x, cy = WORLD.h / 2 - e.y;
+        const side = (-uy * cx + ux * cy) >= 0 ? 1 : -1;
+        gx += -uy * side * 0.9;
+        gy += ux * side * 0.9;
+      }
+      const gl = Math.hypot(gx, gy) || 1;
+      sx = (gx / gl) * e.speed;
+      sy = (gy / gl) * e.speed;
       e.coinT = (e.coinT || 0.6) - dt;
       if (e.coinT <= 0) {
         e.coinT = 0.85;
@@ -141,15 +185,54 @@ function updateEnemy(e, dt) {
       if (e.escapeT <= 0) {
         e.dead = true;
         burst(e.x, e.y - 16, '#ffd23f', 20, 220);
-        texts.push({ x: e.x, y: e.y - 40, txt: 'DUENDE ESCAPOU!', life: 1.4, color: '#ffb347', size: 11 });
+        texts.push({ x: e.x, y: e.y - 40, txt: 'DUENDE ESCAPOU!', life: 1.4, color: '#ffb347', size: 11, isCallout: true });
         return;
       }
       break;
     }
-    case 'bigworm':
-      e.act -= dt;
-      if (e.act <= 0 && d < 600) { e.act = rand(3, 4.2); const a = Math.atan2(dy - 35, dx); for (let i = -1; i <= 1; i++) enemyShoot(e, a + i * 0.25, 190, 8); }
+    case 'bigworm': {
+      if (e.mode === 'burrow') {
+        e.burrowed = true;
+        e.invul = true;
+        e.burrowT -= dt;
+        if (e.burrowT > 0.35) {
+          sx = ux * e.speed * 2.3;
+          sy = uy * e.speed * 2.3;
+          if (Math.random() < 0.6) particles.push({ x: e.x + rand(-16, 16), y: e.y + rand(-8, 8), vx: rand(-15, 15), vy: -24, life: 0.3, max: 0.3, color: '#8a6642', size: 5 });
+        } else {
+          sx = sy = 0;
+          if (!e._emergeWarned) {
+            e._emergeWarned = true;
+            fxRings.push({ kind: 'nova', x: e.x, y: e.y, r: 10, maxR: e.r + 48, life: 0.35, max: 0.35, col: '#ff9a2e' });
+          }
+        }
+        if (e.burrowT <= 0) {
+          e.mode = 'move';
+          e.burrowed = false;
+          e.invul = false;
+          e._emergeWarned = false;
+          e.burrowCd = 5.5;
+          burst(e.x, e.y, '#99734e', 16, 220);
+          fxRings.push({ kind: 'nova', x: e.x, y: e.y, r: 12, maxR: e.r + 52, life: 0.3, max: 0.3, col: '#ff9a2e' });
+          const a = Math.atan2(dy - 35, dx);
+          for (let i = -1; i <= 1; i++) enemyShoot(e, a + i * 0.25, 190, 8);
+        }
+      } else {
+        e.burrowCd = (e.burrowCd !== undefined ? e.burrowCd : 5.5) - dt;
+        if (e.burrowCd <= 0 && d > 110) {
+          e.mode = 'burrow';
+          e.burrowT = 0.9;
+          e.burrowed = true;
+          e.invul = true;
+          e._emergeWarned = false;
+          burst(e.x, e.y, '#7a5836', 12, 160);
+        } else {
+          e.act -= dt;
+          if (e.act <= 0 && d < 600) { e.act = rand(3, 4.2); const a = Math.atan2(dy - 35, dx); for (let i = -1; i <= 1; i++) enemyShoot(e, a + i * 0.25, 190, 8); }
+        }
+      }
       break;
+    }
     case 'flower':
       sx = sy = 0;
       e.act -= dt;
@@ -222,9 +305,17 @@ function updateEnemy(e, dt) {
       else { sx = -uy * str; sy = ux * str; }
       e.act -= dt;
       if (e.act <= 0) {
-        e.act = 2.1;
-        const baseA = Math.atan2(p.y - e.y, p.x - e.x);
-        for (const off of [-0.16, 0, 0.16]) enemyShoot(e, baseA + off, 235, 7, 'orange');
+        e.act = 2.2;
+        const baseA = Math.atan2(p.y - 35 - (e.y - e.r), p.x - e.x);
+        if (Math.random() < 0.35 && d < 540) {
+          const mx = clamp(p.x + rand(-55, 55), 80, WORLD.w - 80);
+          const my = clamp(p.y + rand(-45, 45), 110, WORLD.h - 60);
+          hazards.push({ kind: 'meteor', x: mx, y: my, r: 54, t: 0, dur: 1.05 });
+          fxRings.push({ kind: 'nova', x: e.x, y: e.y - 14, r: 8, maxR: 42, life: 0.3, max: 0.3, col: '#ff4238' });
+        } else {
+          for (const off of [-0.16, 0, 0.16]) enemyShoot(e, baseA + off, 235, 7, 'orange');
+        }
+        beep(420, 0.09, 'sawtooth', 0.03, -150);
       }
       break;
     }
@@ -238,9 +329,27 @@ function updateEnemy(e, dt) {
       break;
   }
 
+  if (e.lungeWindup > 0) {
+    sx *= 0.25; sy *= 0.25;
+  }
+  const canSteer = !MON[e.type].fly && !isBossType(e.type) && e.type !== 'flower' && !(e.lungeWindup > 0) && !e.burrowed;
+  if (canSteer && e.steerT > 0) {
+    e.steerT -= dt;
+    const tx = -uy * (e.steerDir || 1);
+    const ty = ux * (e.steerDir || 1);
+    const spd = Math.hypot(sx, sy) || e.speed;
+    const fwd = e.type === 'goblin' ? -0.2 : 0.22;
+    sx = tx * spd * 0.92 + ux * spd * fwd;
+    sy = ty * spd * 0.92 + uy * spd * fwd;
+  }
+
   e.kx *= Math.pow(0.003, dt); e.ky *= Math.pow(0.003, dt);
-  e.x += (sx * slowMul + e.kx) * dt;
-  e.y += (sy * slowMul + e.ky) * dt;
+  const stepX = (sx * slowMul + e.kx) * dt;
+  const stepY = (sy * slowMul + e.ky) * dt;
+  const preMoveX = e.x, preMoveY = e.y;
+  const intendedMove = Math.hypot(stepX, stepY);
+  e.x += stepX;
+  e.y += stepY;
   const fx = Math.abs(sx) + Math.abs(sy) > 1 ? sx : dx, fy = Math.abs(sx) + Math.abs(sy) > 1 ? sy : dy;
   e.row = Math.abs(fx) > Math.abs(fy) ? (fx > 0 ? 3 : 1) : (fy > 0 ? 2 : 0);
   // Separação O(N) via SpatialGrid (Zero-GC, suporta 280+ monstros em 144Hz)
@@ -264,16 +373,40 @@ function updateEnemy(e, dt) {
       e.x += (ox / od) * push; e.y += (oy / od) * push;
     }
   }
-  if (!MON[e.type].fly && !isBossType(e.type)) collideStatic(e, e.r);
-  else { e.x = clamp(e.x, 40, WORLD.w - 40); e.y = clamp(e.y, 90, WORLD.h - 20); }
+  if (!MON[e.type].fly && !isBossType(e.type)) {
+    const preColX = e.x, preColY = e.y;
+    collideStatic(e, e.r);
+    const wasStaticBlocked = Math.hypot(e.x - preColX, e.y - preColY) > 0.05;
+    if (canSteer && wasStaticBlocked && intendedMove > 0.25 && Math.hypot(e.x - preMoveX, e.y - preMoveY) < intendedMove * 0.35) {
+      if (!(e.steerT > 0)) {
+        const probeStep = e.r + 16;
+        const p1Free = typeof blocked === 'function' ? !blocked(e.x - uy * probeStep, e.y + ux * probeStep, e.r) : true;
+        const p2Free = typeof blocked === 'function' ? !blocked(e.x + uy * probeStep, e.y - ux * probeStep, e.r) : true;
+        const aimX = e.type === 'goblin' ? (WORLD.w / 2 - e.x) : dx;
+        const aimY = e.type === 'goblin' ? (WORLD.h / 2 - e.y) : dy;
+        const dot1 = (-uy * aimX + ux * aimY);
+        if (p1Free && !p2Free) e.steerDir = 1;
+        else if (p2Free && !p1Free) e.steerDir = -1;
+        else e.steerDir = dot1 >= 0 ? 1 : -1;
+      }
+      e.steerT = 0.45;
+      e.x += (-uy * e.steerDir) * e.speed * dt * 0.75;
+      e.y += (ux * e.steerDir) * e.speed * dt * 0.75;
+      collideStatic(e, e.r);
+    }
+  } else {
+    e.x = clamp(e.x, 40, WORLD.w - 40); e.y = clamp(e.y, 90, WORLD.h - 20);
+  }
   if (e.eliteTrait) {
     if (e.eliteTrait.id === 'teleporter' && d > 210) {
       e.tpCd = (e.tpCd || rand(2.5, 4.5)) - dt;
       if (e.tpCd <= 0) {
         e.tpCd = rand(4.0, 6.0);
-        const ta = rand(0, Math.PI * 2);
-        e.x = clamp(p.x + Math.cos(ta) * 130, 60, WORLD.w - 60);
-        e.y = clamp(p.y + Math.sin(ta) * 130, 100, WORLD.h - 40);
+        const tpPos = typeof safeSpawnNear === 'function'
+          ? safeSpawnNear(p.x, p.y, 110, 165, e.r)
+          : { x: clamp(p.x + Math.cos(rand(0, Math.PI * 2)) * 130, 60, WORLD.w - 60), y: clamp(p.y + Math.sin(rand(0, Math.PI * 2)) * 130, 100, WORLD.h - 40) };
+        e.x = tpPos.x;
+        e.y = tpPos.y;
         fxRings.push({ kind: 'nova', x: e.x, y: e.y - 14, r: 8, maxR: 48, life: 0.22, max: 0.22, col: '#c844ff' });
       }
     } else if (e.eliteTrait.id === 'frost' && d < 280) {
@@ -288,10 +421,15 @@ function updateEnemy(e, dt) {
     const isFury = e.hp < e.maxHp * 0.5;
     e.novaCd = (e.novaCd || rand(3.5, 5.5)) - dt;
     if (e.novaCd <= 0) {
-      e.novaCd = isFury ? rand(3.8, 5.2) : rand(6.2, 8.0);
-      SFX.bossTelegraph();
-      hazards.push({ kind: 'boss_nova', x: p.x, y: p.y, r: 95, t: 0, dur: 0.9 });
-      texts.push({ x: e.x, y: e.y - e.r - 24, txt: 'NOVA RÚNICA!', life: 0.9, color: '#e08aff', size: 10 });
+      if (typeof lastBossNovaT === 'undefined' || time - lastBossNovaT > 4.5) {
+        lastBossNovaT = time;
+        e.novaCd = isFury ? rand(3.8, 5.2) : rand(6.2, 8.0);
+        SFX.bossTelegraph();
+        hazards.push({ kind: 'boss_nova', x: p.x, y: p.y, r: 95, t: 0, dur: 0.9 });
+        texts.push({ x: e.x, y: e.y - e.r - 24, txt: 'NOVA RÚNICA!', life: 0.9, color: '#e08aff', size: 10, isCallout: true });
+      } else {
+        e.novaCd = 0.75;
+      }
     }
   }
   if (!((e.type === 'ghost' || e.type === 'necro_boss') && e.faded) && e.type !== 'goblin' && Math.hypot(e.x - p.x, e.y - p.y) < e.r + 14) {
@@ -310,20 +448,30 @@ function bossAI(e, dt, ux, uy, d) {
   if (e.phase === 'chase') {
     e.vx = ux * e.speed * (enraged ? 1.55 : 1.25); e.vy = uy * e.speed * (enraged ? 1.55 : 1.25);
     if (e.pt <= 0) {
-      const phases = ['burst', 'charge', 'bombs', 'summon', 'blink_slam'];
+      const phases = ['burst', 'charge', 'bombs', 'summon', 'blink_warn'];
       e.phase = pick(phases);
-      e.pt = e.phase === 'burst' ? 0.25 : e.phase === 'charge' ? 0.55 : e.phase === 'bombs' ? 0.35 : 0.40;
+      e.pt = e.phase === 'burst' ? 0.25 : e.phase === 'charge' ? 0.55 : e.phase === 'bombs' ? 0.35 : e.phase === 'blink_warn' ? 0.55 : 0.40;
       e.shots = enraged ? 7 : 5;
       if (e.phase === 'charge') { e.ca = Math.atan2(p.y - e.y, p.x - e.x); play('giant1', 0.5, 0.2); }
-      if (e.phase === 'blink_slam') {
+      if (e.phase === 'blink_warn') {
         const ang = rand(0, Math.PI * 2);
-        e.x = clamp(p.x + Math.cos(ang) * 165, 80, WORLD.w - 80);
-        e.y = clamp(p.y + Math.sin(ang) * 165, 110, WORLD.h - 60);
-        if (typeof GPU_FX !== 'undefined') GPU_FX.shockwave(e.x, e.y - 16, 260, 0.045, 0.42);
-        fxRings.push({ kind: 'nova', x: e.x, y: e.y - 20, r: 16, maxR: 130, life: 0.3, max: 0.3, col: '#ff8a14' });
-        for (let i = 0; i < 12; i++) enemyShoot(e, (i * Math.PI * 2) / 12, 260, 8, 'orange');
-        e.phase = 'chase'; e.pt = enraged ? 0.9 : 1.25;
+        const dst = typeof safeSpawnNear === 'function'
+          ? safeSpawnNear(p.x + Math.cos(ang) * 165, p.y + Math.sin(ang) * 165, 0, 48, e.r)
+          : { x: clamp(p.x + Math.cos(ang) * 165, 80, WORLD.w - 80), y: clamp(p.y + Math.sin(ang) * 165, 110, WORLD.h - 60) };
+        e.blinkX = dst.x;
+        e.blinkY = dst.y;
+        fxRings.push({ kind: 'nova', x: e.blinkX, y: e.blinkY - 12, r: 12, maxR: 130, life: 0.55, max: 0.55, col: '#ff8a14' });
+        fxRings.push({ kind: 'nova', x: e.x, y: e.y - 20, r: 10, maxR: 72, life: 0.35, max: 0.35, col: '#ff8a14' });
       }
+    }
+  } else if (e.phase === 'blink_warn') {
+    if (e.pt <= 0) {
+      e.x = e.blinkX !== undefined ? e.blinkX : e.x;
+      e.y = e.blinkY !== undefined ? e.blinkY : e.y;
+      if (typeof GPU_FX !== 'undefined') GPU_FX.shockwave(e.x, e.y - 16, 260, 0.045, 0.42);
+      fxRings.push({ kind: 'nova', x: e.x, y: e.y - 20, r: 16, maxR: 130, life: 0.3, max: 0.3, col: '#ff8a14' });
+      for (let i = 0; i < 12; i++) enemyShoot(e, (i * Math.PI * 2) / 12, 260, 8, 'orange');
+      e.phase = 'chase'; e.pt = enraged ? 0.9 : 1.25;
     }
   } else if (e.phase === 'burst') {
     if (e.pt <= 0) {
@@ -357,8 +505,12 @@ function bossAI(e, dt, ux, uy, d) {
     }
   } else if (e.phase === 'summon') {
     if (e.pt <= 0) {
+      const maxCap = typeof getGfxBudget === 'function' ? Math.min(getGfxBudget().maxEnemies, 80) : 80;
       const n = enraged ? 4 : 2;
-      for (let i = 0; i < n; i++) spawnEnemy(pick(['bomber', 'bat', 'chaos_imp']), { x: e.x + rand(-80, 80), y: e.y + rand(-80, 80) }, { noElite: true });
+      for (let i = 0; i < n && enemies.length < maxCap; i++) {
+        const sp = typeof safeSpawnNear === 'function' ? safeSpawnNear(e.x, e.y, 45, 100, 20) : { x: e.x + rand(-80, 80), y: e.y + rand(-80, 80) };
+        spawnEnemy(pick(['bomber', 'bat', 'chaos_imp']), sp, { noElite: true });
+      }
       burst(e.x, e.y - 60, '#ff8a14', 32, 280);
       e.phase = 'chase'; e.pt = 2.4;
     }
@@ -380,19 +532,30 @@ function leviathanAI(e, dt, ux, uy, d) {
       e.pt = e.phase === 'burrow' ? 1.3 : e.phase === 'charge' ? 0.9 : 0.45;
       e.shots = enraged ? 8 : 5;
       e.spinA = rand(0, Math.PI * 2);
+      if (e.phase === 'burrow') e._burrowWarned = false;
       if (e.phase === 'charge') { e.ca = Math.atan2(p.y - e.y, p.x - e.x); play('giant1', 0.5, 0.15); }
     }
   } else if (e.phase === 'burrow') {
     e.burrowed = true;
     e.invul = true;
-    e.vx = ux * e.speed * 1.45;
-    e.vy = uy * e.speed * 1.45;
+    if (e.pt < 0.5) {
+      if (!e._burrowWarned) {
+        e._burrowWarned = true;
+        fxRings.push({ kind: 'nova', x: e.x, y: e.y, r: 16, maxR: 145, life: Math.max(0.2, e.pt), max: Math.max(0.2, e.pt), col: '#5bff75' });
+      }
+      e.vx = ux * e.speed * 0.35;
+      e.vy = uy * e.speed * 0.35;
+    } else {
+      e.vx = ux * e.speed * 1.45;
+      e.vy = uy * e.speed * 1.45;
+    }
     if (Math.random() < 0.7) {
       particles.push({ x: e.x + rand(-20, 20), y: e.y + rand(-10, 10), vx: rand(-20, 20), vy: rand(-30, -10), life: 0.35, max: 0.35, color: '#3d6836', size: 6 });
     }
     if (e.pt <= 0) {
       e.burrowed = false;
       e.invul = false;
+      e._burrowWarned = false;
       fxRings.push({ kind: 'nova', x: e.x, y: e.y, r: 16, maxR: 160, life: 0.4, max: 0.4, col: '#5bff75' });
       burst(e.x, e.y, '#5bff75', 28, 280);
       play('giant3', 0.6, 0.1);
@@ -431,15 +594,18 @@ function leviathanAI(e, dt, ux, uy, d) {
       for (let i = 0; i < cnt; i++) {
         const mx = clamp(p.x + rand(-180, 180), 90, WORLD.w - 90);
         const my = clamp(p.y + rand(-150, 150), 120, WORLD.h - 60);
-        hazards.push({ kind: 'meteor', x: mx, y: my, r: 76, t: 0, dur: 1.2 });
-        if (puddles.length < 24) puddles.push({ kind: 'acid', x: mx, y: my, r: 36, life: 3.5, max: 3.5, tick: 0.4 });
+        hazards.push({ kind: 'meteor', x: mx, y: my, r: 76, t: 0, dur: 1.2, spawnPuddle: 'acid' });
       }
       e.phase = 'chase'; e.pt = 2.2;
     }
   } else if (e.phase === 'summon') {
     if (e.pt <= 0) {
+      const maxCap = typeof getGfxBudget === 'function' ? Math.min(getGfxBudget().maxEnemies, 80) : 80;
       const n = enraged ? 5 : 3;
-      for (let i = 0; i < n; i++) spawnEnemy(pick(['snake', 'worm', 'void_spider']), { x: e.x + rand(-100, 100), y: e.y + rand(-100, 100) }, { noElite: true });
+      for (let i = 0; i < n && enemies.length < maxCap; i++) {
+        const sp = typeof safeSpawnNear === 'function' ? safeSpawnNear(e.x, e.y, 50, 115, 20) : { x: e.x + rand(-100, 100), y: e.y + rand(-100, 100) };
+        spawnEnemy(pick(['snake', 'worm', 'void_spider']), sp, { noElite: true });
+      }
       burst(e.x, e.y - 50, '#7dff6b', 30, 260);
       e.phase = 'chase'; e.pt = 2.4;
     }
@@ -482,8 +648,12 @@ function necroBossAI(e, dt, ux, uy, d) {
     }
   } else if (e.phase === 'summon') {
     if (e.pt <= 0) {
+      const maxCap = typeof getGfxBudget === 'function' ? Math.min(getGfxBudget().maxEnemies, 80) : 80;
       const cnt = enraged ? 5 : 3;
-      for (let i = 0; i < cnt; i++) spawnEnemy(pick(['ghost', 'bomber', 'bat']), { x: e.x + rand(-110, 110), y: e.y + rand(-110, 110) }, { noElite: true });
+      for (let i = 0; i < cnt && enemies.length < maxCap; i++) {
+        const sp = typeof safeSpawnNear === 'function' ? safeSpawnNear(e.x, e.y, 50, 120, 20) : { x: e.x + rand(-110, 110), y: e.y + rand(-110, 110) };
+        spawnEnemy(pick(['ghost', 'bomber', 'bat']), sp, { noElite: true });
+      }
       burst(e.x, e.y - 45, '#d26bff', 32, 260);
       e.phase = 'chase'; e.pt = 2.4;
     }
@@ -519,8 +689,7 @@ function hydraBossAI(e, dt, ux, uy, d) {
       for (let i = 0; i < (enraged ? 5 : 3); i++) {
         const ax = clamp(p.x + rand(-200, 200), 90, WORLD.w - 90);
         const ay = clamp(p.y + rand(-160, 160), 120, WORLD.h - 70);
-        puddles.push({ kind: 'acid', x: ax, y: ay, r: 44, life: 4.0, max: 4.0, tick: 0.4 });
-        hazards.push({ kind: 'meteor', x: ax, y: ay, r: 64, t: 0, dur: 1.1 });
+        hazards.push({ kind: 'meteor', x: ax, y: ay, r: 64, t: 0, dur: 1.1, spawnPuddle: 'acid' });
       }
       e.phase = 'chase'; e.pt = 2.2;
     }
@@ -537,7 +706,11 @@ function hydraBossAI(e, dt, ux, uy, d) {
     }
   } else if (e.phase === 'summon') {
     if (e.pt <= 0) {
-      for (let i = 0; i < (enraged ? 4 : 2); i++) spawnEnemy(pick(['viper', 'flower', 'bee']), { x: e.x + rand(-120, 120), y: e.y + rand(-120, 120) }, { noElite: true });
+      const maxCap = typeof getGfxBudget === 'function' ? Math.min(getGfxBudget().maxEnemies, 80) : 80;
+      for (let i = 0; i < (enraged ? 4 : 2) && enemies.length < maxCap; i++) {
+        const sp = typeof safeSpawnNear === 'function' ? safeSpawnNear(e.x, e.y, 55, 130, 24) : { x: e.x + rand(-120, 120), y: e.y + rand(-120, 120) };
+        spawnEnemy(pick(['viper', 'flower', 'bee']), sp, { noElite: true });
+      }
       e.phase = 'chase'; e.pt = 2.4;
     }
   }
@@ -594,6 +767,9 @@ function bossVoidOverlordAI(e, dt, ux, uy, d) {
   e.pt -= dt;
   e.vx = e.vy = 0;
   if (!e.phase) { e.phase = 'chase'; e.pt = 2.0; e.cycle = 0; }
+  e.isAttacking = (e.phase === 'void_orbs' || e.phase === 'void_charge');
+  e.burrowed = false;
+  e.faded = false;
   if (e.phase === 'chase') {
     e.vx = ux * e.speed * (enraged ? 1.35 : 1);
     e.vy = uy * e.speed * (enraged ? 1.35 : 1);
@@ -631,8 +807,12 @@ function bossVoidOverlordAI(e, dt, ux, uy, d) {
     }
   } else if (e.phase === 'summon') {
     if (e.pt <= 0) {
+      const maxCap = typeof getGfxBudget === 'function' ? Math.min(getGfxBudget().maxEnemies, 80) : 80;
       const cnt = enraged ? 4 : 2;
-      for (let i = 0; i < cnt; i++) spawnEnemy(pick(['void_spider', 'chaos_imp']), { x: e.x + rand(-90, 90), y: e.y + rand(-90, 90) }, { noElite: true });
+      for (let i = 0; i < cnt && enemies.length < maxCap; i++) {
+        const sp = typeof safeSpawnNear === 'function' ? safeSpawnNear(e.x, e.y, 45, 105, 20) : { x: e.x + rand(-90, 90), y: e.y + rand(-90, 90) };
+        spawnEnemy(pick(['void_spider', 'chaos_imp']), sp, { noElite: true });
+      }
       burst(e.x, e.y - 40, '#a832e8', 25, 240);
       e.phase = 'chase'; e.pt = 2.5;
     }
@@ -645,6 +825,7 @@ function bossMagmaColossusAI(e, dt, ux, uy, d) {
   e.pt -= dt;
   e.vx = e.vy = 0;
   if (!e.phase) { e.phase = 'chase'; e.pt = 2.0; e.cycle = 0; }
+  e.isAttacking = (e.phase === 'magma_slam' || e.phase === 'magma_fan');
   if (e.phase === 'chase') {
     e.vx = ux * e.speed * (enraged ? 1.3 : 1);
     e.vy = uy * e.speed * (enraged ? 1.3 : 1);
@@ -679,15 +860,18 @@ function bossMagmaColossusAI(e, dt, ux, uy, d) {
       for (let i = 0; i < (enraged ? 5 : 3); i++) {
         const mx = clamp(p.x + rand(-200, 200), 90, WORLD.w - 90);
         const my = clamp(p.y + rand(-160, 160), 120, WORLD.h - 60);
-        hazards.push({ kind: 'meteor', x: mx, y: my, r: 75, t: 0, dur: 1.15 });
-        puddles.push({ kind: 'acid', x: mx, y: my, r: 40, life: 3.5, max: 3.5, tick: 0.4 });
+        hazards.push({ kind: 'meteor', x: mx, y: my, r: 75, t: 0, dur: 1.15, spawnPuddle: 'lava' });
       }
       e.phase = 'chase'; e.pt = 2.4;
     }
   } else if (e.phase === 'summon') {
     if (e.pt <= 0) {
+      const maxCap = typeof getGfxBudget === 'function' ? Math.min(getGfxBudget().maxEnemies, 80) : 80;
       const cnt = enraged ? 4 : 2;
-      for (let i = 0; i < cnt; i++) spawnEnemy(pick(['chaos_imp', 'bomber']), { x: e.x + rand(-90, 90), y: e.y + rand(-90, 90) }, { noElite: true });
+      for (let i = 0; i < cnt && enemies.length < maxCap; i++) {
+        const sp = typeof safeSpawnNear === 'function' ? safeSpawnNear(e.x, e.y, 45, 105, 20) : { x: e.x + rand(-90, 90), y: e.y + rand(-90, 90) };
+        spawnEnemy(pick(['chaos_imp', 'bomber']), sp, { noElite: true });
+      }
       burst(e.x, e.y - 40, '#ff4500', 30, 260);
       e.phase = 'chase'; e.pt = 2.5;
     }
@@ -712,8 +896,12 @@ function twilightLichAI(e, dt, ux, uy, d) {
       for (let i = 0; i < n; i++) enemyShoot(e, ang + (i - (n - 1) / 2) * 0.22, 230, 8, 'purple');
     } else if (roll < 0.85) {
       for (let i = 0; i < 8; i++) enemyShoot(e, e.t + (i * Math.PI * 2) / 8, 195, 7, 'yellow');
-    } else if (enemies.length < 18) {
-      spawnEnemy(pick(['ghost', 'bat']), { x: e.x + rand(-60, 60), y: e.y + rand(-60, 60) }, { noElite: true });
+    } else {
+      const maxCap = typeof getGfxBudget === 'function' ? Math.min(getGfxBudget().maxEnemies, 24) : 18;
+      if (enemies.length < maxCap) {
+        const sp = typeof safeSpawnNear === 'function' ? safeSpawnNear(e.x, e.y, 40, 85, 20) : { x: e.x + rand(-60, 60), y: e.y + rand(-60, 60) };
+        spawnEnemy(pick(['ghost', 'bat']), sp, { noElite: true });
+      }
     }
   }
 }
@@ -725,8 +913,14 @@ function aetherSliderAI(e, dt, ux, uy, d) {
   e.pt -= dt;
   if (e.phase === 'hover') {
     e.vx = ux * e.speed * 0.5; e.vy = uy * e.speed * 0.5;
-    const dx = Math.abs(p.x - e.x), dy = Math.abs(p.y - e.y);
-    e.ca = dx > dy ? (p.x > e.x ? 0 : Math.PI) : (p.y > e.y ? Math.PI / 2 : -Math.PI / 2);
+    if (e.ca === undefined || e.pt >= 0.30) {
+      const dx = Math.abs(p.x - e.x), dy = Math.abs(p.y - e.y);
+      e.ca = dx > dy ? (p.x > e.x ? 0 : Math.PI) : (p.y > e.y ? Math.PI / 2 : -Math.PI / 2);
+      e._sliderLocked = false;
+    } else if (!e._sliderLocked) {
+      e._sliderLocked = true;
+      fxRings.push({ kind: 'nova', x: e.x, y: e.y - 16, r: 10, maxR: 80, life: 0.28, max: 0.28, col: '#62f6ff' });
+    }
     if (e.pt <= 0) {
       e.phase = 'charge'; e.pt = enraged ? 0.55 : 0.72;
       SFX.bossAwake();

@@ -48,11 +48,14 @@ function drawLevelUp() {
     }
 
     const lvl = ups[u.id] || 0;
+    const maxLvl = u.max || 5;
     const isLegendary = (lvl >= 4);
     const isEpic = (lvl >= 2 || ['vortex', 'berserk', 'venom', 'ricochet'].includes(u.id));
     const isRare = (lvl >= 1);
     const rarityName = isLegendary ? '★ LENDÁRIO ★' : isEpic ? '◆ ÉPICO ◆' : isRare ? '▲ RARO ▲' : '● COMUM ●';
     const rarityCol = isLegendary ? MED.goldLight : isEpic ? '#d465ff' : isRare ? '#4fe3ff' : MED.ironLight;
+    const lvlBadge = lvl ? 'NV ' + (lvl + 1) + '/' + maxLvl : '✦ NOVO • NV 1/' + maxLvl;
+    const synHint = typeof getSynergyHint === 'function' ? getSynergyHint(u.id) : null;
 
     if (isPortrait) {
       const iconSz = Math.round(curH - 24);
@@ -62,18 +65,21 @@ function drawLevelUp() {
       const textX = x + iconSz + 24;
       txt(rarityName, textX, y + lift + 18, 6.5, rarityCol, 'left');
       txt(u.name.toUpperCase(), textX, y + lift + 34, 9, sel ? '#ffffff' : MED.goldLight, 'left');
-      txt(lvl ? 'NV ' + toRoman(lvl + 1) : '✦ NOVO ✦', x + curW - 14, y + lift + 20, 7.5, lvl ? MED.parch : MED.leaf, 'right');
+      txt(lvlBadge, x + curW - 14, y + lift + 20, 7, lvl ? MED.parch : MED.leaf, 'right');
 
       const dLines = wrap(u.desc(lvl), curW - iconSz - 36, 6.8);
       dLines.slice(0, 2).forEach((l, j) => {
         txt(l, textX, y + lift + 50 + j * 12, 6.8, MED.parch, 'left');
       });
 
+      if (synHint) {
+        txt('⚡ SINERGIA: ' + synHint.partnerName, textX, y + lift + curH - 10, 6.5, '#ffd23f', 'left');
+      }
       txt(sel ? '✓ ESCOLHER' : '[' + (i + 1) + ']', x + curW - 14, y + lift + curH - 10, 7.5, sel ? MED.goldLight : MED.parchDark, 'right');
 
     } else {
       txt(rarityName, x + curW / 2, y + lift + Math.round(18 * s), Math.round(7.5 * s), rarityCol);
-      txt(lvl ? 'NV ' + toRoman(lvl + 1) : '✦ NOVO ✦', x + curW / 2, y + lift + Math.round(32 * s), Math.round(8 * s), lvl ? (sel ? MED.parchInk : MED.parch) : MED.leaf);
+      txt(lvlBadge, x + curW / 2, y + lift + Math.round(32 * s), Math.round(7.5 * s), lvl ? (sel ? MED.parchInk : MED.parch) : MED.leaf);
 
       const iconSz = Math.round(clamp(48 * s, 40, 56));
       const iconX = Math.round(x + curW / 2 - iconSz / 2);
@@ -106,13 +112,27 @@ function drawLevelUp() {
 
       const descY = divY + Math.round(12 * s);
       const dLines = wrap(u.desc(lvl), curW - 24, Math.round(7.2 * s));
-      dLines.slice(0, 3).forEach((l, j) => {
+      dLines.slice(0, synHint ? 2 : 3).forEach((l, j) => {
         if (sel) {
           inkTxt(l, x + curW / 2, descY + j * Math.round(12 * s), Math.round(7.2 * s), MED.parchInk);
         } else {
           txt(l, x + curW / 2, descY + j * Math.round(12 * s), Math.round(7.2 * s), MED.parch);
         }
       });
+
+      if (synHint) {
+        const sbW = curW - 22;
+        const sbH = Math.round(20 * s);
+        const sbX = x + 11;
+        const sbY = y + lift + curH - Math.round(46 * s);
+        ctx.fillStyle = '#1b1206';
+        ctx.fillRect(sbX, sbY, sbW, sbH);
+        ctx.strokeStyle = '#ffd23f';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(sbX, sbY, sbW, sbH);
+        const synTxt = synHint.partnerName ? '⚡ SINERGIA: ' + synHint.partnerName : '⚡ SINERGIA';
+        txt(synTxt, x + curW / 2, sbY + Math.round(13.5 * s), Math.round(6.6 * s), '#ffd23f');
+      }
 
       const directBtn = i === 0 ? '[X]' : i === 1 ? '[Y]' : '[B]';
       const promptTxt = gamepadInfo.connected ? (sel ? '✓ ESCOLHER [A]' : directBtn) : (sel ? '✓ ESCOLHER' : '[' + (i + 1) + '] SELECIONAR');
@@ -181,7 +201,10 @@ function drawShop() {
     }
     const sel = shopSel === i;
     const lift = sel ? -4 : 0;
-    const canAfford = coins >= it.cost;
+    const bought = (typeof shopBuys !== 'undefined' && shopBuys[it.id]) || 0;
+    const isMaxed = Boolean(it.maxBuys && bought >= it.maxBuys);
+    const needsHp = Boolean(it.id === 'blood_pact' && typeof player !== 'undefined' && player && player.hp <= 2);
+    const canAfford = !isMaxed && !needsHp && coins >= it.cost;
 
     medPanel(x, y + lift, cw, ch, sel ? 'parch' : 'wood');
     if (sel) {
@@ -198,7 +221,7 @@ function drawShop() {
     ctx.beginPath();
     ctx.ellipse(iconX + iconSz / 2, iconY + iconSz / 2, iconSz * 0.62, iconSz * 0.62, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = canAfford ? MED.gold : MED.iron;
+    ctx.strokeStyle = isMaxed ? '#6ee7b7' : (canAfford ? MED.gold : MED.iron);
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
@@ -214,10 +237,10 @@ function drawShop() {
     });
 
     const costY = nameY + Math.round(12 * s);
-    const costTxt = '🪙 ' + it.cost + ' OURO';
+    const costTxt = isMaxed ? '✓ ESGOTADO' : (needsHp ? 'PRECISA >1♥' : ('🪙 ' + it.cost + ' OURO'));
     const costFs = Math.round(clamp(ch * 0.045, 6.5, 7.8));
-    if (sel) inkTxt(costTxt, x + cw / 2, costY, costFs, canAfford ? '#1a6b22' : MED.blood);
-    else txt(costTxt, x + cw / 2, costY, costFs, canAfford ? MED.leaf : '#ff6b6b');
+    if (sel) inkTxt(costTxt, x + cw / 2, costY, costFs, isMaxed ? '#1a6b22' : (canAfford ? '#1a6b22' : MED.blood));
+    else txt(costTxt, x + cw / 2, costY, costFs, isMaxed ? '#6ee7b7' : (canAfford ? MED.leaf : '#ff6b6b'));
 
     const descY = costY + Math.round(11 * s);
     const descFs = Math.round(clamp(ch * 0.038, 5.8, 6.6));
@@ -228,9 +251,9 @@ function drawShop() {
       else txt(l, x + cw / 2, descY + j * Math.round(9.5 * s), descFs, MED.parch);
     });
 
-    const btnPrompt = canAfford ? (sel ? '✓ COMPRAR' : '[' + (i + 1) + '] COMPRAR') : 'SEM OURO';
+    const btnPrompt = isMaxed ? '✓ ESGOTADO' : (needsHp ? 'PRECISA >1♥' : (canAfford ? (sel ? '✓ COMPRAR' : '[' + (i + 1) + '] COMPRAR') : 'SEM OURO'));
     const footerY = y + lift + ch - Math.round(8 * s);
-    txt(btnPrompt, x + cw / 2, footerY, Math.round(clamp(ch * 0.042, 6.2, 7.2)), canAfford ? (sel ? '#8c2d08' : MED.leaf) : MED.parchDark);
+    txt(btnPrompt, x + cw / 2, footerY, Math.round(clamp(ch * 0.042, 6.2, 7.2)), isMaxed ? '#6ee7b7' : (canAfford ? (sel ? '#8c2d08' : MED.leaf) : MED.parchDark));
 
     shopRects.push({ x, y, w: cw, h: ch, index: i });
   });
@@ -421,7 +444,10 @@ function drawCharacterSelect() {
     const py = centerY + Math.cos(relAngle) * radiusY;
     const depth = (Math.cos(relAngle) + 1) / 2; // 0 no fundo, 1 na frente
     const isSelected = selectedCharIndex === i;
-    const themeColor = chData.weaponType === 'saber' ? '#ffd23f' : (chData.weaponType === 'star' ? '#4fe3ff' : '#ff7a29');
+    const themeColor = chData.weaponType === 'saber' ? '#ffd23f'
+      : chData.weaponType === 'star' ? '#4fe3ff'
+      : chData.weaponType === 'void_blade' ? '#c844ff'
+      : '#ff7a29';
 
     return { index: i, chData, px, py, depth, isSelected, themeColor };
   });
@@ -833,11 +859,16 @@ function drawBestiary() {
   bestiaryBackRect = clRect;
   ctx.restore();
 }
-let soulRects = [], soulBackRect = null;
+let soulRects = [], soulBackRect = null, soulSel = 0;
 const SOUL_DEFS = [
-  { id: 'vigor', name: 'Vigor Ancestral', max: 3, cost: l => 4 + l * 4, desc: l => '+2 HP inicial por nível (Atual: +' + (l * 2) + ' HP)' },
-  { id: 'fury', name: 'Fúria Eterna', max: 3, cost: l => 4 + l * 4, desc: l => '+15% Fúria e +10% Moedas por nível' },
-  { id: 'revive', name: 'Segunda Chance', max: 1, cost: () => 12, desc: () => 'Ressuscita 1x por partida com 50% HP e choque' },
+  { id: 'vigor',  name: 'Vigor Ancestral',  max: 3, cost: l => 4 + l * 4, desc: l => '+2 HP máx. inicial por nível (Atual: +' + (l * 2) + ' HP)' },
+  { id: 'fury',   name: 'Fúria Eterna',     max: 3, cost: l => 4 + l * 4, desc: l => '+15% geração de Fúria por nível (Atual: +' + (l * 15) + '%)' },
+  { id: 'revive', name: 'Segunda Chance',   max: 1, cost: () => 12,       desc: () => 'Ressuscita 1x por partida com 50% HP e choque' },
+  { id: 'might',  name: 'Força Bruta',      max: 3, cost: l => 5 + l * 5, desc: l => '+15% Dano base por nível (Atual: +' + (l * 15) + '%)' },
+  { id: 'crit',   name: 'Olho Crítico',     max: 3, cost: l => 4 + l * 4, desc: l => '+4% Chance Crítica por nível (Atual: +' + (l * 4) + '%)' },
+  { id: 'magnet', name: 'Aura Magnética',   max: 3, cost: l => 3 + l * 3, desc: l => '+35 Alcance do Ímã por nível (Atual: +' + (l * 35) + ')' },
+  { id: 'banish', name: 'Selo do Exílio',   max: 2, cost: l => 6 + l * 6, desc: l => '+1 Banimento extra por run (Atual: +' + l + ')' },
+  { id: 'gold',   name: 'Ganância Dourada', max: 3, cost: l => 4 + l * 4, desc: l => '+15% Moedas coletadas por nível (Atual: +' + (l * 15) + '%)' },
 ];
 function buySoulUpgrade(id) {
   const def = SOUL_DEFS.find(d => d.id === id);
@@ -855,34 +886,73 @@ function buySoulUpgrade(id) {
 }
 function drawSoulShrine() {
   overlay(0.84);
-  const s = clamp(Math.min(W / 1280, H / 720), 0.75, 1.4);
+  const isPortraitNarrow = H > W && W < 540;
+  const s = clamp(Math.min(W / 1280, H / 720), 0.72, 1.35);
   soulRects = [];
-  txt('✦ SANTUÁRIO DAS ALMAS ✦', W / 2, Math.round(44 * s), Math.round(18 * s), '#c844ff');
-  txt('Essências Abissais disponíveis: ' + soulEssences + ' (Chefes dropam Essências)', W / 2, Math.round(68 * s), Math.round(8.5 * s), MED.goldLight);
+  const titleY = Math.round(clamp(38 * s, 26, 46));
+  txt('✦ SANTUÁRIO DAS ALMAS ✦', W / 2, titleY, Math.round(17 * s), '#c844ff');
+  txt('Essências Abissais: ' + soulEssences + '  •  Navegue com [WASD/Setas] e [ENTER]', W / 2, titleY + Math.round(22 * s), Math.round(8 * s), MED.goldLight);
 
-  const cw = Math.round(240 * s), ch = Math.round(210 * s), gap = Math.round(18 * s);
-  const x0 = Math.round(W / 2 - (cw * 3 + gap * 2) / 2);
-  const y0 = Math.round(H / 2 - ch / 2);
+  const cols = isPortraitNarrow ? 2 : 4;
+  const rows = Math.ceil(SOUL_DEFS.length / cols);
+  const gapX = Math.round(12 * s);
+  const gapY = Math.round(12 * s);
+  const topY = titleY + Math.round(38 * s);
+  const availH = H - topY - Math.round(62 * s);
+  const cw = Math.round(clamp((W - 44 - gapX * (cols - 1)) / cols, 140, 238));
+  const ch = Math.round(clamp((availH - gapY * (rows - 1)) / rows, 112, 185));
+  const x0 = Math.round(W / 2 - (cols * cw + (cols - 1) * gapX) / 2);
+
   SOUL_DEFS.forEach((d, i) => {
-    const x = x0 + i * (cw + gap), y = y0;
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    const x = Math.round(x0 + col * (cw + gapX));
+    const y = Math.round(topY + row * (ch + gapY));
+    if (mouse.moved && inRect(mouse.x, mouse.y, { x, y, w: cw, h: ch })) soulSel = i;
+    const sel = soulSel === i;
     const cur = soulUps[d.id] || 0;
     const maxed = cur >= d.max;
     const cost = d.cost(cur);
-    const hov = inRect(mouse.x, mouse.y, { x, y, w: cw, h: ch });
-    medPanel(x, y, cw, ch, hov && !maxed ? 'wood' : 'leather');
-    txt(d.name.toUpperCase(), x + cw / 2, y + Math.round(30 * s), Math.round(9.5 * s), MED.goldLight);
-    txt('NÍVEL ' + cur + ' / ' + d.max, x + cw / 2, y + Math.round(52 * s), Math.round(8 * s), '#c844ff');
-    const lines = wrap(d.desc(cur), cw - 28, Math.round(7.5 * s));
-    lines.forEach((l, j) => txt(l, x + cw / 2, y + Math.round(86 * s) + j * Math.round(14 * s), Math.round(7.5 * s), MED.parch));
+    const lift = sel ? -3 : 0;
+
+    medPanel(x, y + lift, cw, ch, sel ? 'parch' : (maxed ? 'wood' : 'leather'));
+    if (sel) {
+      ctx.strokeStyle = MED.goldLight;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, y + lift, cw, ch);
+    }
+
+    const nameFs = Math.round(clamp(ch * 0.056, 7.2, 9));
+    if (sel) inkTxt(d.name.toUpperCase(), x + cw / 2, y + lift + Math.round(24 * s), nameFs, '#8c2d08');
+    else txt(d.name.toUpperCase(), x + cw / 2, y + lift + Math.round(24 * s), nameFs, MED.goldLight);
+
+    const lvlTxt = 'NÍVEL ' + cur + ' / ' + d.max;
+    if (sel) inkTxt(lvlTxt, x + cw / 2, y + lift + Math.round(42 * s), Math.round(7.5 * s), '#6a1b9a');
+    else txt(lvlTxt, x + cw / 2, y + lift + Math.round(42 * s), Math.round(7.5 * s), '#c844ff');
+
+    const descFs = Math.round(clamp(ch * 0.044, 6.2, 7.4));
+    const lines = wrap(d.desc(cur), cw - 20, descFs);
+    lines.slice(0, 3).forEach((l, j) => {
+      if (sel) inkTxt(l, x + cw / 2, y + lift + Math.round(64 * s) + j * Math.round(13 * s), descFs, MED.parchInk);
+      else txt(l, x + cw / 2, y + lift + Math.round(64 * s) + j * Math.round(13 * s), descFs, MED.parch);
+    });
+
     const btnTxt = maxed ? '✓ MÁXIMO' : (soulEssences >= cost ? 'DESPERTAR (' + cost + ' ESS.)' : 'FALTA (' + cost + ' ESS.)');
-    txt(btnTxt, x + cw / 2, y + ch - Math.round(22 * s), Math.round(8 * s), maxed ? '#7aff61' : (soulEssences >= cost ? '#ffe08a' : '#888'));
+    const btnCol = maxed ? (sel ? '#1a6b22' : '#7aff61') : (soulEssences >= cost ? (sel ? '#8c2d08' : '#ffe08a') : (sel ? '#6e5a44' : '#888'));
+    if (sel) inkTxt(btnTxt, x + cw / 2, y + lift + ch - Math.round(15 * s), Math.round(7.5 * s), btnCol);
+    else txt(btnTxt, x + cw / 2, y + lift + ch - Math.round(15 * s), Math.round(7.5 * s), btnCol);
     soulRects.push({ x, y, w: cw, h: ch, id: d.id });
   });
-  const bw = Math.round(200 * s), bh = Math.round(38 * s);
-  const bx = Math.round(W / 2 - bw / 2), by = Math.round(y0 + ch + 26 * s);
-  const bHov = inRect(mouse.x, mouse.y, { x: bx, y: by, w: bw, h: bh });
-  medPanel(bx, by, bw, bh, bHov ? 'parch' : 'wood');
-  txt('← VOLTAR [ESC]', bx + bw / 2, by + Math.round(24 * s), Math.round(8.5 * s), bHov ? MED.parchInk : MED.goldLight);
+
+  const bw = Math.round(220 * s), bh = Math.round(clamp(36 * s, 28, 40));
+  const bx = Math.round(W / 2 - bw / 2);
+  const gridBottom = topY + rows * ch + (rows - 1) * gapY;
+  const by = Math.min(H - bh - 10, Math.round(gridBottom + 16 * s));
+  if (mouse.moved && inRect(mouse.x, mouse.y, { x: bx, y: by, w: bw, h: bh })) soulSel = SOUL_DEFS.length;
+  const bSel = soulSel === SOUL_DEFS.length;
+  medPanel(bx, by, bw, bh, bSel ? 'parch' : 'wood');
+  if (bSel) { ctx.strokeStyle = MED.goldLight; ctx.lineWidth = 2; ctx.strokeRect(bx, by, bw, bh); }
+  txt('← VOLTAR [ESC]', bx + bw / 2, by + Math.round(bh * 0.64), Math.round(8.5 * s), bSel ? MED.parchInk : MED.goldLight);
   soulBackRect = { x: bx, y: by, w: bw, h: bh };
 }
 let menuDomBound = false;
@@ -894,7 +964,7 @@ function bindMenuOverlayEvents() {
   const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
   on('btn-play', () => { if (state === 'menu') startWithSelectedCharacter(); });
   on('btn-chars', () => { if (state === 'menu') enterCharacterSelect(); });
-  on('btn-souls', () => { if (state === 'menu') { state = 'soul_shrine'; panelOpenAt = performance.now(); SFX.select(); } });
+  on('btn-souls', () => { if (state === 'menu') { state = 'soul_shrine'; soulSel = 0; panelOpenAt = performance.now(); SFX.select(); } });
   on('btn-bestiary', () => { if (state === 'menu') { state = 'bestiary'; panelOpenAt = performance.now(); if (SFX.bookOpen) SFX.bookOpen(); else SFX.select(); } });
   on('ui-diff-desc', () => {
     if (state !== 'menu') return;
@@ -912,6 +982,14 @@ function bindMenuOverlayEvents() {
   });
 }
 
+function getWeaponLabel(charObj) {
+  if (!charObj) return '';
+  if (charObj.weaponType === 'orange') return 'Laranjas Místicas';
+  if (charObj.weaponType === 'star') return 'Estrelas Cadentes';
+  if (charObj.weaponType === 'void_blade') return 'Lâminas do Vazio';
+  return 'Espada Medieval';
+}
+
 function syncMenuOverlay(isVisible) {
   bindMenuOverlayEvents();
   const ov = document.getElementById('menu-overlay');
@@ -920,15 +998,14 @@ function syncMenuOverlay(isVisible) {
   if (!isVisible) return;
 
   const curChar = CHARACTERS[selectedCharIndex];
-  const themeColor = curChar.id === 'amxral' ? '#4fe3ff' : (curChar.id === 'tuiuba' ? '#ff9d2e' : '#ffd23f');
+  const themeColor = curChar.id === 'amxral' ? '#4fe3ff' : (curChar.id === 'tuiuba' ? '#ff9d2e' : (curChar.id === 'nyx' ? '#c844ff' : '#ffd23f'));
   const heroCard = document.getElementById('ui-hero-card');
   if (heroCard) heroCard.style.setProperty('--hero-accent', themeColor);
 
   const setTxt = (id, val) => { const el = document.getElementById(id); if (el && el.textContent !== val) el.textContent = val; };
   setTxt('ui-hero-name', curChar.name.toUpperCase());
   setTxt('ui-hero-title', curChar.title);
-  const weaponLabel = curChar.weaponType === 'orange' ? 'Laranjas Místicas' : (curChar.weaponType === 'star' ? 'Estrelas Cadentes' : 'Sabre de Luz');
-  setTxt('ui-hero-weapon', weaponLabel);
+  setTxt('ui-hero-weapon', getWeaponLabel(curChar));
   setTxt('ui-hero-hp', (curChar.hpMod || 6) + ' HP');
   setTxt('ui-hero-spd', Math.round((curChar.speedMod || 1) * 100) + '%');
   setTxt('ui-souls-count', soulEssences + (soulEssences === 1 ? ' ESSÊNCIA' : ' ESSÊNCIAS'));
@@ -955,7 +1032,7 @@ function drawMenu() {
   const s = clamp(Math.min(W / 1280, H / 720), 0.75, 1.4);
   const gp = gamepadInfo.connected;
   const curChar = CHARACTERS[selectedCharIndex];
-  const themeColor = curChar.weaponType === 'saber' ? '#ffd23f' : (curChar.weaponType === 'star' ? '#4fe3ff' : '#ff7a29');
+  const themeColor = curChar.weaponType === 'saber' ? '#ffd23f' : (curChar.weaponType === 'star' ? '#4fe3ff' : (curChar.weaponType === 'void_blade' ? '#c844ff' : '#ff7a29'));
 
   // Limpa textos flutuantes remanescentes
   if (texts.length > 0) texts = [];
@@ -980,8 +1057,8 @@ function drawMenu() {
   // Pedestal 3D maior e majestoso
   drawPedestal3D(W / 2, charYOnly, 66 * sCheck, 26 * sCheck, 18 * sCheck, 0.95, true, themeColor, now);
 
-  // Sprite do herói maior (1.75x)
-  const frOnly = curChar.anim.idle;
+  // Sprite do herói maior (1.75x) — Manguinha desarmado na seleção
+  const frOnly = curChar.anim.selIdle || curChar.anim.idle;
   const bobOnly = Math.sin(t * 4) * 3 * sCheck;
   ctx.save();
   ctx.translate(W / 2, charYOnly - 6 * sCheck + bobOnly);
@@ -1026,8 +1103,7 @@ function drawMenu() {
   }
 
   serifTxt(curChar.name.toUpperCase(), W / 2, charYOnly + 38 * sCheck, Math.round(15.5 * sCheck), '#f7d67e');
-  const weaponLabel = curChar.weaponType === 'orange' ? 'Laranjas Místicas' : (curChar.weaponType === 'star' ? 'Estrelas Cadentes' : 'Sabre de Luz');
-  uiTxt(curChar.title + '  •  ' + weaponLabel, W / 2, charYOnly + 54 * sCheck, Math.round(10.5 * sCheck), 'rgba(224, 185, 100, 0.85)');
+  uiTxt(curChar.title + '  •  ' + getWeaponLabel(curChar), W / 2, charYOnly + 54 * sCheck, Math.round(10.5 * sCheck), 'rgba(224, 185, 100, 0.85)');
 
   const promptPulse = 0.55 + 0.35 * Math.sin(t * 3.5);
   uiTxt('✦ Clique no Campeão para trocar [TAB] ✦', W / 2, charYOnly + 70 * sCheck, Math.round(9.5 * sCheck), isCharHov ? '#ffd875' : `rgba(217, 164, 65, ${promptPulse})`);
@@ -1043,86 +1119,127 @@ function drawMenu() {
 }
 
 // =====================================================================
-//  MENU DE PAUSA (v.2 — Game UI/UX Design System)
+//  MENU DE PAUSA (v.4 — 7 Opções + Legenda sem overflow em H <= 520)
 // =====================================================================
 let pauseResumeRect = null, pauseCharRect = null, pauseRestartRect = null;
 let pauseGfxRect = null, pauseShakeRect = null, pausePerfRect = null;
+let pauseVolRect = null, pauseDmgRect = null, pauseAutoFireRect = null, pauseZoomRect = null;
 function drawPauseMenu() {
   overlay(0.75);
   const isCompactH = H <= 520;
-  const s = clamp(Math.min(W / 1280, H / 720), 0.75, 1.4);
+  const baseS = clamp(Math.min(W / 1280, H / 720), 0.72, 1.35);
+  const s = isCompactH ? Math.min(baseS, clamp(H / 490, 0.62, 0.92)) : baseS;
   const p = player;
-  const pw = Math.round(clamp(480 * s, 320, 540));
-  const ph = Math.round(clamp(394 * s, 305, 435));
+  const pw = Math.round(clamp(540 * baseS, 310, Math.min(590, W - 20)));
+  const maxPh = H - 16;
+  const padX = Math.round(clamp(22 * s, 12, 26));
+  const btnW = pw - padX * 2;
+  const btnH = Math.round(clamp((isCompactH ? 28 : 34) * s, 24, 38));
+  const btnGap = Math.round(clamp((isCompactH ? 6 : 9) * s, 5, 10));
+  const optH = Math.round(clamp((isCompactH ? 25 : 29) * s, 22, 33));
+  const optGap = Math.round(clamp(6 * s, 4, 8));
+  const legendH = Math.round(clamp(22 * s, 18, 26));
+  const headerH = Math.round(clamp((isCompactH ? 62 : 76) * s, 52, 84));
+  const actionsH = isCompactH ? (btnH * 2 + btnGap) : (btnH * 3 + btnGap * 2);
+  const optsBlockH = optH * 2 + optGap;
+  const desiredPh = headerH + actionsH + optsBlockH + legendH + Math.round(34 * s);
+  const ph = Math.min(maxPh, desiredPh);
   const px = Math.round(W / 2 - pw / 2);
   const py = Math.round(H / 2 - ph / 2);
 
   medPanel(px, py, pw, ph, 'leather');
 
-  const titleY = py + Math.round(26 * s);
-  txt('⚔ JORNADA EM SUSPENSO ⚔', W / 2, titleY, Math.round(13 * s), MED.goldLight);
+  const titleY = py + Math.round(22 * s);
+  txt('⚔ JORNADA EM SUSPENSO ⚔', W / 2, titleY, Math.round(clamp(13 * s, 10, 15)), MED.goldLight);
 
-  const statsY = titleY + Math.round(24 * s);
+  const statsY = titleY + Math.round(18 * s);
   const curPrefix = p && p.prefix ? '[' + p.prefix.name + '] ' : '';
-  const weaponLabel = p && p.char.weaponType === 'orange' ? 'Laranjas' : (p && p.char.weaponType === 'star' ? 'Estrelas' : 'Sabre');
-  txt((p ? p.char.name.toUpperCase() : '') + ' • ' + curPrefix + weaponLabel, W / 2, statsY, Math.round(8.5 * s), MED.parch);
+  const weaponLabel = p ? getWeaponLabel(p.char) : '';
+  txt((p ? p.char.name.toUpperCase() : '') + ' • ' + curPrefix + weaponLabel, W / 2, statsY, Math.round(clamp(8.2 * s, 7, 9.5)), MED.parch);
 
-  const infoY = statsY + Math.round(20 * s);
-  const seedLabel = (typeof runSeed !== 'undefined' && runSeed) ? '   •   SEED: #' + runSeed : '';
-  txt('ONDA: ' + toRoman(wave) + '   •   ABATES: ' + kills + '   •   OURO: ' + coins + seedLabel, W / 2, infoY, Math.round(7.2 * s), MED.gold);
+  const infoY = statsY + Math.round(16 * s);
+  const seedLabel = (typeof runSeed !== 'undefined' && runSeed) ? ' • #' + runSeed : '';
+  txt('ONDA ' + toRoman(wave) + ' • ABATES: ' + kills + ' • OURO: ' + coins + seedLabel, W / 2, infoY, Math.round(clamp(7 * s, 6, 8.2)), MED.gold);
 
-  // Linha divisória de ferro
   ctx.fillStyle = 'rgba(217, 164, 65, 0.3)';
-  ctx.fillRect(px + 24, infoY + Math.round(14 * s), pw - 48, 1);
+  ctx.fillRect(px + padX, infoY + Math.round(8 * s), btnW, 1);
 
-  // Botões de Ação
-  const btnW = Math.round(pw - 56);
-  const btnH = Math.round(clamp(36 * s, 32, 42));
-  const btnGap = Math.round(10 * s);
-  const b0Y = infoY + Math.round(24 * s);
-
-  const r0 = { x: Math.round(W / 2 - btnW / 2), y: b0Y, w: btnW, h: btnH };
-  const r1 = { x: Math.round(W / 2 - btnW / 2), y: b0Y + btnH + btnGap, w: btnW, h: btnH };
-  const r2 = { x: Math.round(W / 2 - btnW / 2), y: b0Y + (btnH + btnGap) * 2, w: btnW, h: btnH };
+  const b0Y = infoY + Math.round(14 * s);
+  const bX = px + padX;
+  const r0 = { x: bX, y: b0Y, w: btnW, h: btnH };
+  let r1, r2, optY;
+  if (isCompactH) {
+    const halfW = Math.floor((btnW - btnGap) / 2);
+    r1 = { x: bX, y: b0Y + btnH + btnGap, w: halfW, h: btnH };
+    r2 = { x: bX + halfW + btnGap, y: b0Y + btnH + btnGap, w: btnW - halfW - btnGap, h: btnH };
+    optY = r1.y + btnH + btnGap + Math.round(2 * s);
+  } else {
+    r1 = { x: bX, y: b0Y + btnH + btnGap, w: btnW, h: btnH };
+    r2 = { x: bX, y: b0Y + (btnH + btnGap) * 2, w: btnW, h: btnH };
+    optY = r2.y + btnH + btnGap + Math.round(4 * s);
+  }
 
   const hov0 = inRect(mouse.x, mouse.y, r0);
   const hov1 = inRect(mouse.x, mouse.y, r1);
   const hov2 = inRect(mouse.x, mouse.y, r2);
+  const btnFs = Math.round(clamp(8.2 * s, 6.8, 9.5));
+  const btnTextYOff = Math.round(btnH * 0.64);
 
   medPanel(r0.x, r0.y, r0.w, r0.h, hov0 ? 'parch' : 'wood');
-  txt(gamepadInfo.connected ? '▶ RETOMAR BATALHA [START / A]' : '▶ RETOMAR BATALHA [ESC / ENTER]', W / 2, r0.y + Math.round(22 * s), Math.round(8.5 * s), hov0 ? MED.parchInk : MED.goldLight);
+  txt(gamepadInfo.connected ? '▶ RETOMAR [START / A]' : '▶ RETOMAR BATALHA [ESC / ENTER]', r0.x + r0.w / 2, r0.y + btnTextYOff, btnFs, hov0 ? MED.parchInk : MED.goldLight);
 
   medPanel(r1.x, r1.y, r1.w, r1.h, hov1 ? 'parch' : 'wood');
-  txt(gamepadInfo.connected ? '✦ ESCOLHER CAMPEÃO [SELECT]' : '✦ ESCOLHER CAMPEÃO [TAB]', W / 2, r1.y + Math.round(22 * s), Math.round(8.5 * s), hov1 ? MED.parchInk : MED.parch);
+  txt(isCompactH ? '✦ CAMPEÃO [TAB]' : (gamepadInfo.connected ? '✦ ESCOLHER CAMPEÃO [SELECT]' : '✦ ESCOLHER CAMPEÃO [TAB]'), r1.x + r1.w / 2, r1.y + btnTextYOff, btnFs, hov1 ? MED.parchInk : MED.parch);
 
   medPanel(r2.x, r2.y, r2.w, r2.h, hov2 ? 'parch' : 'wood');
-  txt('↺ REINICIAR JORNADA [R]', W / 2, r2.y + Math.round(22 * s), Math.round(8.5 * s), hov2 ? MED.blood : '#c8b49e');
+  txt(isCompactH ? '↺ REINICIAR [R]' : '↺ REINICIAR JORNADA [R]', r2.x + r2.w / 2, r2.y + btnTextYOff, btnFs, hov2 ? MED.blood : '#c8b49e');
 
-  // Linha compacta de configurações WebGL/Acessibilidade/FPS
-  const optY = r2.y + btnH + btnGap;
-  const optH = Math.round(clamp(30 * s, 26, 36));
-  const optGap = Math.round(6 * s);
-  const optW = Math.floor((btnW - optGap * 2) / 3);
-  const rGfx = { x: r2.x, y: optY, w: optW, h: optH };
-  const rShake = { x: r2.x + optW + optGap, y: optY, w: optW, h: optH };
-  const rPerf = { x: r2.x + (optW + optGap) * 2, y: optY, w: btnW - (optW + optGap) * 2, h: optH };
+  // 7 Pílulas Compactas de Opções (4 na linha 1 + 3 na linha 2)
+  const w4 = Math.floor((btnW - optGap * 3) / 4);
+  const rGfx   = { x: bX,                    y: optY, w: w4, h: optH };
+  const rShake = { x: bX + (w4 + optGap),    y: optY, w: w4, h: optH };
+  const rPerf  = { x: bX + (w4 + optGap) * 2, y: optY, w: w4, h: optH };
+  const rVol   = { x: bX + (w4 + optGap) * 3, y: optY, w: btnW - (w4 + optGap) * 3, h: optH };
 
-  const hovGfx = inRect(mouse.x, mouse.y, rGfx);
-  const hovShake = inRect(mouse.x, mouse.y, rShake);
-  const hovPerf = inRect(mouse.x, mouse.y, rPerf);
+  const optY2 = optY + optH + optGap;
+  const w3 = Math.floor((btnW - optGap * 2) / 3);
+  const rDmg      = { x: bX,                   y: optY2, w: w3, h: optH };
+  const rAutoFire = { x: bX + (w3 + optGap),   y: optY2, w: w3, h: optH };
+  const rZoom     = { x: bX + (w3 + optGap) * 2, y: optY2, w: btnW - (w3 + optGap) * 2, h: optH };
 
+  const gfxSet = typeof GFX_SETTINGS !== 'undefined' ? GFX_SETTINGS : {};
   const qLbl = typeof getGfxBudget === 'function' ? getGfxBudget().label : 'ALTA';
-  const shakeOn = typeof GFX_SETTINGS !== 'undefined' && GFX_SETTINGS.reduceShake;
-  const perfOn = typeof GFX_SETTINGS !== 'undefined' && GFX_SETTINGS.showPerf;
+  const shMode = gfxSet.shakeMode || (gfxSet.reduceShake ? 'soft' : 'max');
+  const shLbl = shMode === 'off' ? 'OFF' : shMode === 'soft' ? 'SUAVE' : 'MAX';
+  const perfOn = Boolean(gfxSet.showPerf);
+  const volPct = Math.round((typeof gfxSet.masterVol === 'number' ? gfxSet.masterVol : 0.8) * 100);
+  const dmgMode = gfxSet.dmgNumbers || 'all';
+  const dmgLbl = dmgMode === 'off' ? 'OFF' : dmgMode === 'crit' ? 'CRÍT' : 'TUDO';
+  const afOn = Boolean(gfxSet.autoFire);
+  const zoomPct = Math.round((typeof gfxSet.zoomScale === 'number' ? gfxSet.zoomScale : 1.0) * 100);
 
-  medPanel(rGfx.x, rGfx.y, rGfx.w, rGfx.h, hovGfx ? 'parch' : 'wood');
-  txt(`⚡ ${qLbl} [G]`, rGfx.x + rGfx.w / 2, rGfx.y + Math.round(19 * s), Math.round(7.2 * s), hovGfx ? MED.parchInk : MED.goldLight);
+  const optFs = Math.round(clamp(6.8 * s, 5.8, 7.8));
+  const optTxtY = Math.round(optH * 0.65);
+  const drawOpt = (rect, label, activeCol) => {
+    const hov = inRect(mouse.x, mouse.y, rect);
+    medPanel(rect.x, rect.y, rect.w, rect.h, hov ? 'parch' : 'wood');
+    txt(label, rect.x + rect.w / 2, rect.y + optTxtY, optFs, hov ? MED.parchInk : activeCol);
+  };
 
-  medPanel(rShake.x, rShake.y, rShake.w, rShake.h, hovShake ? 'parch' : 'wood');
-  txt(`TREMOR: ${shakeOn ? 'SUAVE' : 'MAX'}`, rShake.x + rShake.w / 2, rShake.y + Math.round(19 * s), Math.round(7.0 * s), hovShake ? MED.parchInk : (shakeOn ? '#6ee7b7' : MED.parch));
+  drawOpt(rGfx, `⚡ ${qLbl} [G]`, MED.goldLight);
+  drawOpt(rShake, `TREMOR: ${shLbl}`, shMode === 'max' ? MED.parch : '#6ee7b7');
+  drawOpt(rPerf, `FPS: ${perfOn ? 'ON' : 'OFF'} [F]`, perfOn ? '#6ee7b7' : '#c8b49e');
+  drawOpt(rVol, `🔊 VOL: ${volPct}%`, volPct > 0 ? MED.goldLight : '#ff8585');
+  drawOpt(rDmg, `DANO: ${dmgLbl}`, dmgMode === 'all' ? MED.parch : '#ffd23f');
+  drawOpt(rAutoFire, `AUTO-TIRO: ${afOn ? 'ON' : 'OFF'}`, afOn ? '#6ee7b7' : '#c8b49e');
+  drawOpt(rZoom, `ZOOM: ${zoomPct}%`, MED.goldLight);
 
-  medPanel(rPerf.x, rPerf.y, rPerf.w, rPerf.h, hovPerf ? 'parch' : 'wood');
-  txt(`FPS: ${perfOn ? 'ON' : 'OFF'} [F]`, rPerf.x + rPerf.w / 2, rPerf.y + Math.round(19 * s), Math.round(7.2 * s), hovPerf ? MED.parchInk : (perfOn ? '#6ee7b7' : '#c8b49e'));
+  // Legenda compacta de controles no rodapé do painel
+  const legY = optY2 + optH + Math.round(clamp(16 * s, 12, 20));
+  const legTxt = gamepadInfo.connected
+    ? 'L-Stick Mover • R-Stick Mirar • RT Atacar • LB Esquiva • Y Fúria • R3 Mapa'
+    : 'WASD Mover • Espaço/Mouse Atacar • Shift Esquiva • E/Q Fúria • M Mudo • N Mapa';
+  uiTxt(legTxt, W / 2, legY, Math.round(clamp(9 * s, 7.5, 10.5)), '#b9ab92');
 
   pauseResumeRect = r0;
   pauseCharRect = r1;
@@ -1130,54 +1247,153 @@ function drawPauseMenu() {
   pauseGfxRect = rGfx;
   pauseShakeRect = rShake;
   pausePerfRect = rPerf;
+  pauseVolRect = rVol;
+  pauseDmgRect = rDmg;
+  pauseAutoFireRect = rAutoFire;
+  pauseZoomRect = rZoom;
+}
+
+let victoryEndlessRect = null, victoryMenuRect = null;
+function drawRunSummaryScroll(scrollX, scrollY, scrollW, scrollH, s, isVictory) {
+  medPanel(scrollX, scrollY, scrollW, scrollH, 'parch');
+  const charId = player ? player.char.id : (CHARACTERS[selectedCharIndex] ? CHARACTERS[selectedCharIndex].id : 'manguinha');
+  const charName = player ? player.char.name.toUpperCase() : 'HERÓI';
+  const rawBest = (typeof bestByChar !== 'undefined' && bestByChar) ? bestByChar[charId] : 0;
+  const prevBest = typeof rawBest === 'number' ? rawBest : ((rawBest && rawBest.score) || 0);
+  const charBest = Math.max(score, prevBest);
+  const essGained = typeof runEssencesGained !== 'undefined' ? runEssencesGained : 0;
+
+  const rows = [
+    ['CAMPEÃO', charName],
+    [isVictory ? 'MARCO ALCANÇADO' : 'CAUSA DA QUEDA', isVictory ? 'PANTEÃO CONQUISTADO' : (typeof lastDamageSource !== 'undefined' ? lastDamageSource : 'Horda').toUpperCase()],
+    ['GLÓRIA (PONTOS)', score.toLocaleString('pt-BR')],
+    ['RECORDE (' + charName + ')', charBest.toLocaleString('pt-BR')],
+    ['ONDA / NÍVEL', toRoman(wave) + '  •  NV ' + (player ? player.level : 1)],
+    ['ABATES / COMBO', kills + '  •  ' + maxCombo + 'x'],
+    ['ESSÊNCIAS', '+' + essGained + ' Essências (Saldo: ' + soulEssences + ')'],
+    ['TEMPO / SEED', `${Math.floor(playTime / 60)}m ${String(Math.floor(playTime % 60)).padStart(2, '0')}s  •  #${typeof runSeed !== 'undefined' && runSeed ? runSeed : 'PADRÃO'}`],
+  ];
+
+  const colSplit = scrollW >= 460;
+  const padX = Math.round(18 * s);
+  if (colSplit) {
+    // Layout 2 colunas: Esquerda = Métricas | Direita = Top 4 Fontes de DPS
+    const leftW = Math.round(scrollW * 0.54);
+    const rightX = scrollX + leftW + Math.round(14 * s);
+    const rightW = scrollW - leftW - Math.round(28 * s);
+
+    const rowGap = Math.round(clamp(23 * s, 18, 28));
+    const startY = scrollY + Math.round(28 * s);
+    rows.forEach(([k, v], i) => {
+      inkTxt(k, scrollX + padX, startY + i * rowGap, Math.round(7.2 * s), '#5c3d1e', 'left');
+      inkTxt('' + v, scrollX + leftW - 6, startY + i * rowGap, Math.round(7.8 * s), k === 'ESSÊNCIAS' ? '#6a1b9a' : MED.parchInk, 'right');
+    });
+
+    ctx.fillStyle = 'rgba(120, 80, 30, 0.3)';
+    ctx.fillRect(scrollX + leftW + 4, scrollY + 14, 1, scrollH - 28);
+
+    inkTxt('TOP 4 FONTES DE DANO', rightX + rightW / 2, startY, Math.round(7.8 * s), '#8c2d08');
+    const dmgEntries = Object.entries(typeof runDamageBySource !== 'undefined' && runDamageBySource ? runDamageBySource : {})
+      .filter(([, v]) => v > 0)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4);
+    const totalDps = Math.max(1, totalDamageDealt || dmgEntries.reduce((acc, [, v]) => acc + v, 0));
+    if (dmgEntries.length === 0) {
+      inkTxt('Dano total: ' + totalDamageDealt.toLocaleString('pt-BR'), rightX + rightW / 2, startY + Math.round(36 * s), Math.round(7.5 * s), MED.parchInk);
+    } else {
+      const topVal = Math.max(1, dmgEntries[0][1]);
+      dmgEntries.forEach(([srcName, val], idx) => {
+        const by = startY + Math.round((24 + idx * 38) * s);
+        const pct = Math.round((val / totalDps) * 100);
+        inkTxt((idx + 1) + '. ' + srcName.toUpperCase(), rightX, by, Math.round(6.8 * s), MED.parchInk, 'left');
+        inkTxt(Math.round(val).toLocaleString('pt-BR') + ' (' + pct + '%)', rightX + rightW, by, Math.round(6.8 * s), '#8c2d08', 'right');
+        medBar(rightX, by + Math.round(5 * s), rightW, Math.max(5, Math.round(7 * s)), val, topVal, { col: idx === 0 ? '#d97706' : '#9e3b24', back: '#c8b282' });
+      });
+    }
+  } else {
+    const rowGap = Math.round(clamp(18 * s, 15, 22));
+    const startY = scrollY + Math.round(24 * s);
+    rows.forEach(([k, v], i) => {
+      inkTxt(k, scrollX + 14, startY + i * rowGap, Math.round(6.5 * s), '#5c3d1e', 'left');
+      inkTxt('' + v, scrollX + scrollW - 14, startY + i * rowGap, Math.round(7 * s), k === 'ESSÊNCIAS' ? '#6a1b9a' : MED.parchInk, 'right');
+    });
+    const dmgEntries = Object.entries(typeof runDamageBySource !== 'undefined' && runDamageBySource ? runDamageBySource : {})
+      .filter(([, v]) => v > 0)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4);
+    const topY = startY + rows.length * rowGap + Math.round(6 * s);
+    const dpsSummary = dmgEntries.length
+      ? dmgEntries.map(([k, v]) => `${k.slice(0, 8)}:${Math.round(v)}`).join(' • ')
+      : ('Dano Total: ' + totalDamageDealt);
+    inkTxt('TOP DPS: ' + dpsSummary, scrollX + scrollW / 2, topY, Math.round(6 * s), '#8c2d08');
+  }
 }
 
 function drawOver() {
   overlay(0.85);
   const isCompactH = H <= 520;
-  const s = clamp(Math.min(W / 1280, H / 720), 0.75, 1.4);
+  const s = clamp(Math.min(W / 1280, H / 720), 0.72, 1.35);
 
-  const titleY = Math.round(isCompactH ? 26 : 42 * s);
-  txt('💀 TOMBOU EM COMBATE 💀', W / 2, titleY, Math.round(isCompactH ? 18 : 26 * s), MED.bloodLight);
-  txt('Sua bravura foi gravada nos anais da arena ancestral', W / 2, titleY + Math.round(20 * s), Math.round(7.5 * s), MED.parch);
+  const titleY = Math.round(isCompactH ? 24 : 38 * s);
+  txt('💀 TOMBOU EM COMBATE 💀', W / 2, titleY, Math.round(isCompactH ? 16 : 24 * s), MED.bloodLight);
+  txt('Sua bravura foi gravada nos anais da arena ancestral', W / 2, titleY + Math.round(18 * s), Math.round(7.5 * s), MED.parch);
 
-  const scrollW = Math.round(clamp(440 * s, 300, 480));
-  const scrollH = Math.round(clamp(285 * s, 230, 325));
+  const scrollW = Math.round(clamp(680 * s, 300, Math.min(720, W - 24)));
+  const scrollH = Math.round(clamp(235 * s, 195, Math.min(265, H - 150)));
   const scrollX = Math.round(W / 2 - scrollW / 2);
-  const scrollY = Math.round(titleY + 34 * s);
+  const scrollY = Math.round(titleY + 28 * s);
 
-  medPanel(scrollX, scrollY, scrollW, scrollH, 'parch');
-
-  const rows = [
-    ['CAMPEÃO', player ? player.char.name.toUpperCase() : 'HERÓI'],
-    ['CAUSA DA QUEDA', (typeof lastDamageSource !== 'undefined' ? lastDamageSource : 'Horda').toUpperCase()],
-    ['GLÓRIA (PONTOS)', score],
-    ['ONDA RESISTIDA', toRoman(wave)],
-    ['NÍVEL ALCANÇADO', player ? player.level : 1],
-    ['INIMIGOS ABATIDOS', kills],
-    ['DANO TOTAL CAUSADO', totalDamageDealt],
-    ['MAIOR COMBO', maxCombo + 'x'],
-    ['SEED DA JORNADA', (typeof runSeed !== 'undefined' && runSeed ? '#' + runSeed : 'PADRÃO')],
-    ['TEMPO DE RESISTÊNCIA', `${Math.floor(playTime / 60)}m ${String(Math.floor(playTime % 60)).padStart(2, '0')}s`],
-  ];
-
-  const rowGap = Math.round(clamp(22 * s, 17, 26));
-  const startY = scrollY + Math.round(28 * s);
-  rows.forEach(([k, v], i) => {
-    inkTxt(k, scrollX + 24, startY + i * rowGap, Math.round(7.5 * s), '#5c3d1e', 'left');
-    inkTxt('' + v, scrollX + scrollW - 24, startY + i * rowGap, Math.round(8.5 * s), MED.parchInk, 'right');
-  });
+  drawRunSummaryScroll(scrollX, scrollY, scrollW, scrollH, s, false);
 
   const recY = scrollY + scrollH + Math.round(20 * s);
   if (score >= best && score > 0) {
-    txt('👑 NOVO RECORDE ANCESTRAL ALCANÇADO! 👑', W / 2, recY, Math.round(10 * s), MED.goldLight);
+    txt('👑 NOVO RECORDE ANCESTRAL ALCANÇADO! 👑', W / 2, recY, Math.round(9.5 * s), MED.goldLight);
   } else {
-    txt('🏆 RECORDE ANCESTRAL: ' + best + ' PONTOS', W / 2, recY, Math.round(8.5 * s), MED.gold);
+    txt('🏆 RECORDE GLOBAL: ' + best.toLocaleString('pt-BR') + ' PONTOS', W / 2, recY, Math.round(8.2 * s), MED.gold);
   }
 
-  const promptY = Math.min(H - Math.round(20 * s), recY + Math.round(24 * s));
+  const promptY = Math.min(H - Math.round(16 * s), recY + Math.round(22 * s));
   const pulseCol = Math.floor(time * 3) % 2 === 0 ? MED.goldLight : '#ffffff';
-  txt(touch.active ? 'TOQUE NA TELA PARA RENASCER' : '⚔ PRESSIONE ENTER OU CLIQUE PARA RENASCER ⚔', W / 2, promptY, Math.round(9.5 * s), pulseCol);
+  txt(touch.active ? 'TOQUE NA TELA PARA RENASCER' : '⚔ PRESSIONE ENTER OU CLIQUE PARA RENASCER ⚔', W / 2, promptY, Math.round(9 * s), pulseCol);
+}
+
+function drawVictory() {
+  overlay(0.85);
+  const isCompactH = H <= 520;
+  const s = clamp(Math.min(W / 1280, H / 720), 0.72, 1.35);
+
+  const titleY = Math.round(isCompactH ? 24 : 38 * s);
+  txt('👑 VITÓRIA NA ARENA ANCESTRAL! 👑', W / 2, titleY, Math.round(isCompactH ? 15 : 22 * s), MED.goldLight);
+  txt('O Panteão Ancestral se curva diante do seu campeão', W / 2, titleY + Math.round(18 * s), Math.round(7.5 * s), MED.parch);
+
+  const scrollW = Math.round(clamp(680 * s, 300, Math.min(720, W - 24)));
+  const scrollH = Math.round(clamp(235 * s, 195, Math.min(265, H - 160)));
+  const scrollX = Math.round(W / 2 - scrollW / 2);
+  const scrollY = Math.round(titleY + 28 * s);
+
+  drawRunSummaryScroll(scrollX, scrollY, scrollW, scrollH, s, true);
+
+  const btnW = Math.round(clamp(240 * s, 140, (scrollW - 14) / 2));
+  const btnH = Math.round(clamp(38 * s, 30, 44));
+  const btnGap = Math.round(14 * s);
+  const btnY = Math.min(H - btnH - 12, scrollY + scrollH + Math.round(18 * s));
+  const totalBW = btnW * 2 + btnGap;
+  const bx0 = Math.round(W / 2 - totalBW / 2);
+
+  const rEnd = { x: bx0, y: btnY, w: btnW, h: btnH };
+  const rMenu = { x: bx0 + btnW + btnGap, y: btnY, w: btnW, h: btnH };
+  const hEnd = inRect(mouse.x, mouse.y, rEnd);
+  const hMenu = inRect(mouse.x, mouse.y, rMenu);
+
+  medPanel(rEnd.x, rEnd.y, rEnd.w, rEnd.h, hEnd ? 'parch' : 'leather');
+  if (hEnd) { ctx.strokeStyle = MED.goldLight; ctx.lineWidth = 2; ctx.strokeRect(rEnd.x, rEnd.y, rEnd.w, rEnd.h); }
+  txt('∞ MODO INFINITO [ENTER]', rEnd.x + rEnd.w / 2, rEnd.y + Math.round(btnH * 0.62), Math.round(8.2 * s), hEnd ? MED.parchInk : MED.goldLight);
+
+  medPanel(rMenu.x, rMenu.y, rMenu.w, rMenu.h, hMenu ? 'parch' : 'wood');
+  txt('← MENU PRINCIPAL [ESC]', rMenu.x + rMenu.w / 2, rMenu.y + Math.round(btnH * 0.62), Math.round(8.2 * s), hMenu ? MED.parchInk : MED.parch);
+
+  victoryEndlessRect = rEnd;
+  victoryMenuRect = rMenu;
 }
 
 // =====================================================================

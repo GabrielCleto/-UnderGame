@@ -237,6 +237,37 @@ function drawShrine(sh) {
 }
 
 function drawHazard(h) {
+  if (h.kind === 'ice_spike') {
+    const k = clamp(h.t / h.dur, 0, 1);
+    ctx.save();
+    ctx.fillStyle = `rgba(80,213,255,${0.14 + k * 0.28})`;
+    ctx.beginPath(); ctx.ellipse(h.x, h.y, h.r, h.r * 0.62, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = `rgba(175,245,255,${0.65 + 0.35 * Math.sin(h.t * 26)})`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.ellipse(h.x, h.y, h.r, h.r * 0.62, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = 'rgba(140,240,255,0.34)';
+    ctx.beginPath(); ctx.ellipse(h.x, h.y, h.r * k, h.r * 0.62 * k, 0, 0, Math.PI * 2); ctx.fill();
+    if (k > 0.6) {
+      const sp = clamp((k - 0.6) / 0.4, 0, 1);
+      const spikeH = 38 * sp;
+      ctx.fillStyle = '#9cf4ff';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      for (let i = -1; i <= 1; i++) {
+        const ox = h.x + i * 11;
+        const sh = spikeH * (i === 0 ? 1.15 : 0.78);
+        ctx.beginPath();
+        ctx.moveTo(ox, h.y - sh);
+        ctx.lineTo(ox + 7, h.y + 2);
+        ctx.lineTo(ox - 7, h.y + 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+    return;
+  }
   if (h.kind === 'boss_nova') {
     const k = clamp(h.t / h.dur, 0, 1);
     ctx.save();
@@ -312,7 +343,12 @@ function drawEnemy(e) {
     col = 0;
     row = 0;
   } else if (['chaos_imp', 'void_spider', 'boss_void_overlord', 'boss_magma_colossus'].includes(e.type)) {
-    const isAtk = (e.mode === 'shoot' || e.act < 0.35 || e.phase === 'charge');
+    const isAtk = Boolean(
+      e.mode === 'shoot' || e.act < 0.35 ||
+      e.phase === 'charge' || e.phase === 'void_charge' ||
+      e.isAttacking ||
+      (e.type === 'boss_magma_colossus' && (e.phase === 'magma_slam' || e.phase === 'magma_fan'))
+    );
     const animFrames = isAtk ? [4, 5] : [0, 1, 2, 3];
     const fps = isAtk ? 8 : (e.type === 'chaos_imp' ? 12 : 6);
     col = animFrames[Math.floor(e.t * fps) % animFrames.length];
@@ -381,8 +417,12 @@ function drawEnemy(e) {
     ctx.restore();
   }
 
-  if (isBossType(e.type) && ((e.phase === 'charge' && e.pt > 0) || (e.type === 'aether_slider' && e.phase === 'hover' && e.pt < 0.55))) {
-    ctx.strokeStyle = `rgba(255,40,40,${0.35 + 0.35 * Math.sin(e.t * 30)})`; ctx.lineWidth = e.r * 1.2;
+  if (isBossType(e.type) && (((e.phase === 'charge' || e.phase === 'void_charge') && e.pt > 0) || (e.type === 'aether_slider' && e.phase === 'hover' && e.pt < 0.55))) {
+    const isVoidCharge = e.phase === 'void_charge';
+    ctx.strokeStyle = isVoidCharge
+      ? `rgba(200,68,255,${0.38 + 0.35 * Math.sin(e.t * 30)})`
+      : `rgba(255,40,40,${0.35 + 0.35 * Math.sin(e.t * 30)})`;
+    ctx.lineWidth = e.r * 1.2;
     ctx.beginPath(); ctx.moveTo(e.x, e.y - 20); ctx.lineTo(e.x + Math.cos(e.ca) * 600, e.y - 20 + Math.sin(e.ca) * 600); ctx.stroke();
   }
   let alpha = 1;
@@ -853,7 +893,7 @@ function drawEventCinematicOverlay2D(isWebGL = false) {
           ctx.fillStyle = 'rgba(255, 22, 38, 0.85)';
           ctx.beginPath(); ctx.arc(sx - 4 * z, eyeY, 2.4 * z, 0, Math.PI * 2); ctx.fill();
           ctx.beginPath(); ctx.arc(sx + 4 * z, eyeY, 2.4 * z, 0, Math.PI * 2); ctx.fill();
-          if (e.hit > 0) {
+          if (e.hurt > 0) {
             ctx.fillStyle = 'rgba(220, 15, 30, 0.55)';
             ctx.beginPath(); ctx.arc(sx, sy - e.r * 0.4 * z, Math.max(8, e.r * 0.8 * z), 0, Math.PI * 2); ctx.fill();
           }
@@ -1040,11 +1080,14 @@ function drawEventCinematicOverlay2D(isWebGL = false) {
 }
 
 function drawWorld() {
+  const shakeOff = typeof GFX_SETTINGS !== 'undefined' && GFX_SETTINGS.shakeMode === 'off';
+  const shakeSoft = typeof GFX_SETTINGS !== 'undefined' && (GFX_SETTINGS.shakeMode === 'soft' || GFX_SETTINGS.reduceShake);
+  const shakeMul = shakeOff ? 0 : (shakeSoft ? 0.28 : 1);
   const sqTrauma = trauma * trauma;
-  const shakeOffset = sqTrauma * 7;
-  const sx = typeof GPU_FX !== 'undefined' ? GPU_FX.shakeX : (shakeOffset > 0.05 ? Math.sin(time * 38) * shakeOffset : (shake ? rand(-shake, shake) * 0.35 : 0));
-  const sy = typeof GPU_FX !== 'undefined' ? GPU_FX.shakeY : (shakeOffset > 0.05 ? Math.cos(time * 32) * shakeOffset * 0.7 : (shake ? rand(-shake, shake) * 0.35 : 0));
-  const roll = typeof GPU_FX !== 'undefined' ? GPU_FX.shakeRoll : 0;
+  const shakeOffset = sqTrauma * 7 * shakeMul;
+  const sx = shakeOff ? 0 : (typeof GPU_FX !== 'undefined' ? GPU_FX.shakeX : (shakeOffset > 0.05 ? Math.sin(time * 38) * shakeOffset : (shake ? rand(-shake, shake) * 0.35 * shakeMul : 0)));
+  const sy = shakeOff ? 0 : (typeof GPU_FX !== 'undefined' ? GPU_FX.shakeY : (shakeOffset > 0.05 ? Math.cos(time * 32) * shakeOffset * 0.7 : (shake ? rand(-shake, shake) * 0.35 * shakeMul : 0)));
+  const roll = shakeOff ? 0 : (typeof GPU_FX !== 'undefined' ? GPU_FX.shakeRoll : 0);
   const z = typeof getActiveCamZoom === 'function' ? getActiveCamZoom() : ((cam && cam.zoom) || getCamZoom());
   ctx.save();
   try {
@@ -1077,6 +1120,24 @@ function drawWorld() {
       ctx.beginPath(); ctx.ellipse(pd.x, pd.y, pd.r, pd.r * 0.6, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#9eff7a';
       ctx.beginPath(); ctx.ellipse(pd.x - pd.r * 0.15, pd.y - 2, pd.r * 0.5, pd.r * 0.28, 0, 0, Math.PI * 2); ctx.fill();
+    } else if (pd.kind === 'lava') {
+      const a = Math.min(0.82, (pd.life || 1) * 0.55);
+      const pulse = 0.85 + 0.15 * Math.sin(time * 7 + pd.x);
+      ctx.globalCompositeOperation = 'lighter';
+      const lg = ctx.createRadialGradient(pd.x, pd.y, 4, pd.x, pd.y, pd.r * 1.25);
+      lg.addColorStop(0, `rgba(255, 190, 60, ${a * 0.75 * pulse})`);
+      lg.addColorStop(0.55, `rgba(255, 70, 15, ${a * 0.65})`);
+      lg.addColorStop(1, 'rgba(200, 20, 0, 0)');
+      ctx.fillStyle = lg;
+      ctx.beginPath(); ctx.ellipse(pd.x, pd.y, pd.r * 1.25, pd.r * 0.76, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = a;
+      ctx.fillStyle = '#d9320a';
+      ctx.beginPath(); ctx.ellipse(pd.x, pd.y, pd.r, pd.r * 0.6, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ff6d1f';
+      ctx.beginPath(); ctx.ellipse(pd.x, pd.y - 1, pd.r * 0.72, pd.r * 0.42, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffd54f';
+      ctx.beginPath(); ctx.ellipse(pd.x - pd.r * 0.14, pd.y - 2, pd.r * 0.34 * pulse, pd.r * 0.2 * pulse, 0, 0, Math.PI * 2); ctx.fill();
     } else {
       ctx.globalAlpha = Math.min(0.55, pd.life * 0.4);
       ctx.fillStyle = '#ff8c1a';
@@ -1172,9 +1233,15 @@ function drawWorld() {
   ctx.globalAlpha = 1;
 
   // Textos de combate com culling de viewport
+  const dmgMode = typeof GFX_SETTINGS !== 'undefined' ? (GFX_SETTINGS.dmgNumbers || 'all') : 'all';
   for (let i = 0; i < texts.length; i++) {
     const t = texts[i];
     if (t.x < viewL || t.x > viewR || t.y < viewT || t.y > viewB) continue;
+    if (dmgMode !== 'all') {
+      const isDmgNum = /^\d+!?$/.test(t.txt);
+      if (isDmgNum && (dmgMode === 'off' || (dmgMode === 'crit' && !t.txt.endsWith('!')))) continue;
+    }
+    if (!t.maxLife) t.maxLife = Math.max(0.1, t.life || 0.8);
     const maxL = t.maxLife || 0.8;
     const progress = clamp(1 - t.life / maxL, 0, 1);
     const pop = progress < 0.18 ? 1 + (progress / 0.18) * 0.38 : 1.38 - ((progress - 0.18) / 0.82) * 0.38;

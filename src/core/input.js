@@ -2,15 +2,44 @@
 //  INPUT (Teclado, Mouse e Toque Mobile)
 // =====================================================================
 const keys = {}, pressed = {};
+const CODE_KEY_MAP = {
+  KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd',
+  Space: ' ', ShiftLeft: 'shift', ShiftRight: 'shift',
+  KeyE: 'e', KeyQ: 'q', KeyP: 'p', KeyR: 'r', KeyX: 'x',
+  Escape: 'escape',
+};
+const activeKeysByCode = {};
 addEventListener('keydown', e => {
-  const k = e.key.toLowerCase();
-  if (!keys[k]) pressed[k] = true;
-  keys[k] = true;
-  if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'tab'].includes(k)) e.preventDefault();
+  const k = e.key ? e.key.toLowerCase() : '';
+  const ck = e.code ? CODE_KEY_MAP[e.code] : undefined;
+  const bound = [];
+  if (ck) {
+    if (!keys[ck]) pressed[ck] = true;
+    keys[ck] = true;
+    bound.push(ck);
+  }
+  if (k && k !== ck) {
+    if (!keys[k]) pressed[k] = true;
+    keys[k] = true;
+    bound.push(k);
+  }
+  if (e.code) activeKeysByCode[e.code] = bound;
+  if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'tab'].includes(ck || k) || [' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'tab'].includes(k)) {
+    e.preventDefault();
+  }
   touch.active = false; // voltou pro teclado: esconde os botões touch
   startMusic();
 });
-addEventListener('keyup', e => (keys[e.key.toLowerCase()] = false));
+addEventListener('keyup', e => {
+  const k = e.key ? e.key.toLowerCase() : '';
+  const ck = e.code ? CODE_KEY_MAP[e.code] : undefined;
+  if (ck) keys[ck] = false;
+  if (k) keys[k] = false;
+  if (e.code && activeKeysByCode[e.code]) {
+    for (const ak of activeKeysByCode[e.code]) keys[ak] = false;
+    delete activeKeysByCode[e.code];
+  }
+});
 
 const mouse = { x: 0, y: 0, down: false, click: false, rclick: false, moved: false, active: false, wx: 0, wy: 0 };
 canvas.addEventListener('mousedown', e => {
@@ -560,6 +589,7 @@ function updateGamepadState(dt) {
 }
 
 function gamepadRumble(weak = 0.3, strong = 0.3, duration = 120) {
+  if (typeof GFX_SETTINGS !== 'undefined' && GFX_SETTINGS.haptics === false) return;
   try {
     const gp = pollGamepad(0);
     if (gp && gp.vibrationActuator && typeof gp.vibrationActuator.playEffect === 'function') {
@@ -571,6 +601,16 @@ function gamepadRumble(weak = 0.3, strong = 0.3, duration = 120) {
       }).catch(() => {});
     }
   } catch (e) {}
+}
+
+function hapticPulse(strong = 0.3, weak = 0.3, ms = 100) {
+  if (typeof GFX_SETTINGS !== 'undefined' && GFX_SETTINGS.haptics === false) return;
+  gamepadRumble(weak, strong, ms);
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(clamp(Math.round(ms), 10, 400));
+    }
+  } catch (_) {}
 }
 
 function drawGamepadToast() {

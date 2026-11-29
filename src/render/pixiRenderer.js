@@ -628,6 +628,22 @@ function renderPixiWorld() {
         floorGraphics.beginFill(0x9eff7a, a * 0.85);
         floorGraphics.drawEllipse(pd.x - pd.r * 0.15, pd.y - 2, pd.r * 0.5, pd.r * 0.28);
         floorGraphics.endFill();
+      } else if (pd.kind === 'lava') {
+        const a = Math.min(0.82, (pd.life || 1) * 0.55);
+        const pulse = 0.85 + 0.15 * Math.sin(curTime * 7 + pd.x);
+        const halo = pools.vfxGlows.acquire(glowTex);
+        halo.position.set(pd.x, pd.y);
+        halo.scale.set((pd.r * 2.4) / 60, (pd.r * 1.5) / 60);
+        halo.tint = 0xff4510;
+        halo.alpha = a * 0.62 * pulse;
+
+        floorGraphics.beginFill(0xc92a06, a);
+        floorGraphics.drawEllipse(pd.x, pd.y, pd.r, pd.r * 0.6);
+        floorGraphics.beginFill(0xff6b1c, a * 0.9);
+        floorGraphics.drawEllipse(pd.x, pd.y - 1, pd.r * 0.72, pd.r * 0.42);
+        floorGraphics.beginFill(0xffd54f, a * 0.9);
+        floorGraphics.drawEllipse(pd.x - pd.r * 0.14, pd.y - 2, pd.r * 0.34 * pulse, pd.r * 0.2 * pulse);
+        floorGraphics.endFill();
       } else {
         const a = Math.min(0.58, pd.life * 0.42);
         floorGraphics.beginFill(0xff8c1a, a);
@@ -692,12 +708,34 @@ function renderPixiWorld() {
     }
   }
 
-  // Perigos / Telegraphs (meteor, fallen_star, boss_nova)
+  // Perigos / Telegraphs (meteor, fallen_star, boss_nova, ice_spike)
   if (typeof hazards !== 'undefined') {
     for (let i = 0; i < hazards.length; i++) {
       const h = hazards[i];
       const k = clamp(h.t / h.dur, 0, 1);
-      if (h.kind === 'boss_nova') {
+      if (h.kind === 'ice_spike') {
+        floorGraphics.beginFill(0x50d5ff, 0.15 + k * 0.28);
+        floorGraphics.lineStyle(2.5, 0xaff5ff, 0.65 + 0.35 * Math.sin(h.t * 26));
+        floorGraphics.drawEllipse(h.x, h.y, h.r, h.r * 0.62);
+        floorGraphics.endFill();
+        floorGraphics.lineStyle(0);
+        floorGraphics.beginFill(0x8cf0ff, 0.34);
+        floorGraphics.drawEllipse(h.x, h.y, h.r * k, h.r * 0.62 * k);
+        floorGraphics.endFill();
+        if (k > 0.6) {
+          const sp = clamp((k - 0.6) / 0.4, 0, 1);
+          const gl = pools.vfxGlows.acquire(glowTex);
+          gl.position.set(h.x, h.y - 12 * sp);
+          gl.scale.set(1.25 * sp, 1.55 * sp);
+          gl.tint = 0x7ef4ff;
+          gl.alpha = 0.85;
+          const cr = pools.vfxGlows.acquire(diamondTex);
+          cr.position.set(h.x, h.y - 16 * sp);
+          cr.scale.set(0.55 * sp, 1.15 * sp);
+          cr.tint = 0xd8ffff;
+          cr.alpha = 0.95;
+        }
+      } else if (h.kind === 'boss_nova') {
         floorGraphics.beginFill(0xc33cff, 0.14 + k * 0.28);
         floorGraphics.lineStyle(3, 0xe682ff, 0.65 + 0.35 * Math.sin(h.t * 28));
         floorGraphics.drawEllipse(h.x, h.y, h.r, h.r * 0.65);
@@ -1190,7 +1228,12 @@ function renderPixiWorld() {
       if (d.single) {
         col = 0; row = 0;
       } else if (e.type === 'chaos_imp' || e.type === 'void_spider' || e.type === 'boss_void_overlord' || e.type === 'boss_magma_colossus') {
-        const isAtk = (e.mode === 'shoot' || e.act < 0.35 || e.phase === 'charge');
+        const isAtk = Boolean(
+          e.mode === 'shoot' || e.act < 0.35 ||
+          e.phase === 'charge' || e.phase === 'void_charge' ||
+          e.isAttacking ||
+          (e.type === 'boss_magma_colossus' && (e.phase === 'magma_slam' || e.phase === 'magma_fan'))
+        );
         const animFrames = isAtk ? [4, 5] : [0, 1, 2, 3];
         const fps = isAtk ? 8 : (e.type === 'chaos_imp' ? 12 : 6);
         col = animFrames[Math.floor(e.t * fps) % animFrames.length];
@@ -1703,8 +1746,11 @@ function drawPixiWorldOverlay2D() {
           ctx.restore();
         }
 
-        if (isBossType(e.type) && ((e.phase === 'charge' && e.pt > 0) || (e.type === 'aether_slider' && e.phase === 'hover' && e.pt < 0.55))) {
-          ctx.strokeStyle = `rgba(255,40,40,${0.35 + 0.35 * Math.sin(e.t * 30)})`;
+        if (isBossType(e.type) && (((e.phase === 'charge' || e.phase === 'void_charge') && e.pt > 0) || (e.type === 'aether_slider' && e.phase === 'hover' && e.pt < 0.55))) {
+          const isVoidCharge = e.phase === 'void_charge';
+          ctx.strokeStyle = isVoidCharge
+            ? `rgba(200,68,255,${0.38 + 0.35 * Math.sin(e.t * 30)})`
+            : `rgba(255,40,40,${0.35 + 0.35 * Math.sin(e.t * 30)})`;
           ctx.lineWidth = e.r * 1.2;
           ctx.beginPath();
           ctx.moveTo(e.x, e.y - 20);
@@ -1739,9 +1785,15 @@ function drawPixiWorldOverlay2D() {
 
     // 4. Textos de Dano & Callouts Flutuantes com Pop Elástico
     if (typeof texts !== 'undefined') {
+      const dmgMode = typeof GFX_SETTINGS !== 'undefined' ? (GFX_SETTINGS.dmgNumbers || 'all') : 'all';
       for (let i = 0; i < texts.length; i++) {
         const t = texts[i];
         if (!vis(t.x, t.y)) continue;
+        if (dmgMode !== 'all') {
+          const isDmgNum = /^\d+!?$/.test(t.txt);
+          if (isDmgNum && (dmgMode === 'off' || (dmgMode === 'crit' && !t.txt.endsWith('!')))) continue;
+        }
+        if (!t.maxLife) t.maxLife = Math.max(0.1, t.life || 0.8);
         const maxL = t.maxLife || 0.8;
         const progress = clamp(1 - t.life / maxL, 0, 1);
         const pop = progress < 0.18 ? 1 + (progress / 0.18) * 0.38 : 1.38 - ((progress - 0.18) / 0.82) * 0.38;

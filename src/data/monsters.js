@@ -214,13 +214,13 @@ function wavePool() {
   if (waveEvent === 'void_eclipse') return pick(['void_spider', 'chaos_imp', 'ghost', 'eyeball']);
   if (waveEvent === 'magma_surge') return pick(['chaos_imp', 'bomber', 'snake', 'golem']);
   const p = [['slime', 5], ['worm', 3]];
-  if (wave >= 2) p.push(['bat', 3], ['snake', 2], ['chaos_imp', 3]);
+  if (wave >= 2) p.push(['bat', 3], ['snake', 2], ['chaos_imp', 2]);
   if (wave >= 3) p.push(['bee', 2], ['bomber', 2], ['void_spider', 3]);
-  if (wave >= 4) p.push(['eyeball', 2], ['bigslime', 1], ['viper', 2], ['chaos_imp', 2], ['carminite_ghast', 2]);
+  if (wave >= 4) p.push(['eyeball', 2], ['bigslime', 1], ['viper', 2], ['carminite_ghast', 2]);
   if (wave >= 6) p.push(['ghost', 2], ['flower', 1], ['sniper', 2], ['void_spider', 2]);
-  if (wave >= 7) p.push(['bigworm', 2], ['necromancer', 2], ['chaos_imp', 2]);
+  if (wave >= 7) p.push(['bigworm', 2], ['necromancer', 2]);
   if (wave >= 9) p.push(['golem', 2], ['sniper', 2], ['bomber', 3], ['void_spider', 2]);
-  if (wave >= 12) p.push(['golem', 3], ['necromancer', 3], ['bigslime', 2], ['chaos_imp', 3]);
+  if (wave >= 12) p.push(['golem', 3], ['necromancer', 3], ['bigslime', 2], ['chaos_imp', 2]);
   const tot = p.reduce((a, b) => a + b[1], 0);
   let r = Math.random() * tot;
   for (const [t, w] of p) { if ((r -= w) <= 0) return t; }

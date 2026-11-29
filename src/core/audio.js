@@ -14,18 +14,99 @@ const SND_LIST = {
   wood_break1: 'wood_break1.ogg', wood_break2: 'wood_break2.ogg', rock_break: 'rock_break.ogg',
 };
 const SND = {};
-for (const k in SND_LIST) { const a = new Audio('assets/audio/sfx/' + SND_LIST[k]); a.preload = 'auto'; SND[k] = a; }
+const SND_POOL = {};
+const MAX_SFX_VOICES = 4;
+const SFX_BUFFERS = {};
+const SFX_BUFFER_STATE = {};
+for (const k in SND_LIST) {
+  const a = new Audio('assets/audio/sfx/' + SND_LIST[k]);
+  a.preload = 'auto';
+  SND[k] = a;
+  SND_POOL[k] = { voices: [a], cursor: 0 };
+}
 const lastPlay = {};
 let sfxOn = true;
+
+function perceptualGain(master, vol) {
+  const g = clamp(master, 0, 1) * clamp(vol, 0, 1);
+  return g * g;
+}
+function getMasterSlider() {
+  return (typeof GFX_SETTINGS !== 'undefined' && typeof GFX_SETTINGS.masterVol === 'number') ? clamp(GFX_SETTINGS.masterVol, 0, 1) : 0.8;
+}
+function getSfxBusGain() {
+  const sfx = (typeof GFX_SETTINGS !== 'undefined' && typeof GFX_SETTINGS.sfxVol === 'number') ? clamp(GFX_SETTINGS.sfxVol, 0, 1) : 0.85;
+  return perceptualGain(getMasterSlider(), sfx);
+}
+function getMusicBusGain() {
+  const mus = (typeof GFX_SETTINGS !== 'undefined' && typeof GFX_SETTINGS.musicVol === 'number') ? clamp(GFX_SETTINGS.musicVol, 0, 1) : 0.7;
+  return perceptualGain(getMasterSlider(), mus);
+}
+
+function loadSfxBuffer(name) {
+  if (!actx || !SND_LIST[name] || SFX_BUFFER_STATE[name]) return;
+  if (typeof location !== 'undefined' && location.protocol === 'file:') return;
+  SFX_BUFFER_STATE[name] = 'loading';
+  fetch('assets/audio/sfx/' + SND_LIST[name])
+    .then(r => (r.ok ? r.arrayBuffer() : Promise.reject()))
+    .then(buf => actx.decodeAudioData(buf))
+    .then(decoded => {
+      SFX_BUFFERS[name] = decoded;
+      SFX_BUFFER_STATE[name] = 'ready';
+    })
+    .catch(() => { SFX_BUFFER_STATE[name] = 'err'; });
+}
+
 function play(name, vol = 0.5, rateVar = 0.1) {
   if (!sfxOn || !SND[name]) return;
   const now = performance.now();
   if (lastPlay[name] && now - lastPlay[name] < 40) return;
   lastPlay[name] = now;
-  const a = SND[name].cloneNode();
-  a.volume = clamp(vol, 0, 1);
-  a.playbackRate = 1 + rand(-rateVar, rateVar);
-  a.play().catch(() => { });
+  const busGain = getSfxBusGain();
+  const effVol = clamp(vol * busGain, 0, 1);
+  if (effVol <= 0.0005) return;
+  const rate = clamp(1 + rand(-rateVar, rateVar), 0.5, 2.0);
+
+  if (actx && actx.state === 'running') {
+    const buf = SFX_BUFFERS[name];
+    if (buf) {
+      try {
+        const src = actx.createBufferSource();
+        src.buffer = buf;
+        src.playbackRate.value = rate;
+        const g = actx.createGain();
+        g.gain.value = clamp(vol, 0, 1);
+        src.connect(g).connect(sfxGain || actx.destination);
+        src.start();
+        return;
+      } catch (_) {}
+    } else if (!SFX_BUFFER_STATE[name]) {
+      loadSfxBuffer(name);
+    }
+  }
+
+  const pool = SND_POOL[name];
+  if (!pool) return;
+  let voice = null;
+  for (let i = 0; i < pool.voices.length; i++) {
+    const v = pool.voices[i];
+    if (v.paused || v.ended) { voice = v; break; }
+  }
+  if (!voice) {
+    if (pool.voices.length < MAX_SFX_VOICES) {
+      voice = SND[name].cloneNode();
+      pool.voices.push(voice);
+    } else {
+      voice = pool.voices[pool.cursor];
+      pool.cursor = (pool.cursor + 1) % MAX_SFX_VOICES;
+      try { voice.pause(); voice.currentTime = 0; } catch (_) {}
+    }
+  } else {
+    try { voice.currentTime = 0; } catch (_) {}
+  }
+  voice.volume = effVol;
+  voice.playbackRate = rate;
+  voice.play().catch(() => {});
 }
 // =====================================================================
 //  SISTEMA DE MÚSICA & TRILHAS DOS PERSONAGENS (v.2)
@@ -41,8 +122,8 @@ for (const cid in CHAR_MUSIC_FILES) {
   try {
     const aud = new Audio(encodeURI(CHAR_MUSIC_FILES[cid]));
     aud.loop = true;
-    aud.volume = 0.35;
-    aud.preload = 'auto';
+    aud.volume = getMusicBusGain();
+    aud.preload = 'metadata';
     charAudioMap[cid] = aud;
   } catch (err) {
     console.warn('Erro ao inicializar áudio de', cid, err);
@@ -56,8 +137,18 @@ let eventSynthMusicActive = false;
 let eventSynthTimer = null;
 let actx = null;
 let musicGain = null;
+let sfxGain = null;
 let audioUnlocked = false;
 let _noiseBuf = null;
+
+function applyAudioVolumes() {
+  const mGain = getMusicBusGain();
+  const sGain = getSfxBusGain();
+  if (musicGain) musicGain.gain.value = mGain;
+  if (sfxGain) sfxGain.gain.value = sGain;
+  if (typeof bossMusic !== 'undefined' && bossMusic) bossMusic.volume = mGain;
+  if (activeCharMusic) activeCharMusic.volume = mGain;
+}
 
 function ensureAudioCtx() {
   try {
@@ -65,14 +156,16 @@ function ensureAudioCtx() {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
       actx = new AC();
-      musicGain = actx.createGain();
-      musicGain.gain.value = 0.72;
-      musicGain.connect(actx.destination);
     }
     if (!musicGain && actx) {
       musicGain = actx.createGain();
-      musicGain.gain.value = 0.72;
+      musicGain.gain.value = getMusicBusGain();
       musicGain.connect(actx.destination);
+    }
+    if (!sfxGain && actx) {
+      sfxGain = actx.createGain();
+      sfxGain.gain.value = getSfxBusGain();
+      sfxGain.connect(actx.destination);
     }
     return actx;
   } catch (_) {
@@ -329,7 +422,15 @@ function stopEventMusic(resumeHero = false) {
   }
   currentEventTheme = null;
   if (resumeHero && musicOn && typeof state !== 'undefined' && state === 'play') {
-    startMusic();
+    if (bossMusicActive) {
+      bossMusic.volume = getMusicBusGain();
+      bossMusic.play().catch(() => {});
+    } else if (activeCharMusic && activeCharMusic.paused) {
+      activeCharMusic.volume = getMusicBusGain();
+      activeCharMusic.play().catch(() => {});
+    } else {
+      startMusic();
+    }
   }
   if (typeof window !== 'undefined' && window.updateEventAudioBtnUI) window.updateEventAudioBtnUI();
 }
@@ -350,8 +451,8 @@ function toggleEventMusicMute() {
 
 const bossMusic = new Audio('assets/audio/music/boss_battle.mp3');
 bossMusic.loop = true;
-bossMusic.volume = 0.35;
-bossMusic.preload = 'auto';
+bossMusic.volume = getMusicBusGain();
+bossMusic.preload = 'metadata';
 let bossMusicActive = false;
 
 function playBossMusic() {
@@ -362,7 +463,7 @@ function playBossMusic() {
   }
   if (!bossMusic.paused) return;
   bossMusic.currentTime = 0;
-  bossMusic.volume = 0.35;
+  bossMusic.volume = getMusicBusGain();
   const p = bossMusic.play();
   if (p && typeof p.catch === 'function') p.catch(() => {});
 }
@@ -399,7 +500,7 @@ function playCharacterMusic(cid) {
   activeCharMusic = target;
   activeCharId = cid;
   target.currentTime = 0;
-  target.volume = 0.35;
+  target.volume = getMusicBusGain();
   const p = target.play();
   if (p && typeof p.catch === 'function') {
     p.catch(() => {});
@@ -465,7 +566,7 @@ function startMusic() {
   }
   if (bossMusicActive && typeof state !== 'undefined' && (state === 'play' || state === 'levelup')) {
     if (bossMusic.paused) {
-      bossMusic.volume = 0.35;
+      bossMusic.volume = getMusicBusGain();
       const p = bossMusic.play();
       if (p && typeof p.catch === 'function') p.catch(() => {});
     }
@@ -486,7 +587,8 @@ function beep(freq = 440, dur = 0.1, type = 'square', vol = 0.05, slide = 0) {
     o.type = type;
     o.frequency.setValueAtTime(freq, actx.currentTime);
     if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), actx.currentTime + dur);
-    g.gain.setValueAtTime(vol, actx.currentTime);
+    const v = Math.max(0.0005, vol * getSfxBusGain());
+    g.gain.setValueAtTime(v, actx.currentTime);
     g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur);
     o.connect(g).connect(actx.destination);
     o.start(); o.stop(actx.currentTime + dur);

@@ -1,4 +1,53 @@
 let lastHitStopT = 0;
+const _combatGridBuf = [];
+
+function resetCombatGlobals() {
+  lastHitStopT = 0;
+  try { runDamageBySource = {}; } catch (_) {}
+  try { runEssencesGained = 0; } catch (_) {}
+}
+
+function pushCallout(x, y, text, life = 1.4, color = '#ffd23f', size = 12) {
+  texts.push({ x, y, txt: text, life, maxLife: life, color, size, isCallout: true });
+}
+
+function pushDamageNumber(e, dmg, crit, color) {
+  if (typeof GFX_SETTINGS !== 'undefined') {
+    if (GFX_SETTINGS.dmgNumbers === 'off') return;
+    if (GFX_SETTINGS.dmgNumbers === 'crit' && !crit) return;
+  }
+  const now = typeof time !== 'undefined' ? time : performance.now() / 1000;
+  const resolvedColor = crit ? '#ffd23f' : (color || '#ffffff');
+  const resolvedSize = crit ? 16 : 11;
+  const pop = e && e._dmgPop;
+  if (pop && pop.entry && pop.entry.life > 0 && now - pop.t >= 0 && now - pop.t <= 0.15 && texts.indexOf(pop.entry) !== -1) {
+    pop.sum += dmg;
+    pop.crit = pop.crit || !!crit;
+    pop.t = now;
+    pop.entry.txt = '' + pop.sum + (pop.crit ? '!' : '');
+    pop.entry.life = 0.75;
+    pop.entry.maxLife = 0.75;
+    pop.entry.x = e.x + rand(-6, 6);
+    pop.entry.y = e.y - e.r * 2.2 - 10;
+    if (pop.crit) {
+      pop.entry.color = '#ffd23f';
+      pop.entry.size = 16;
+    }
+    return;
+  }
+  const entry = {
+    x: e.x + rand(-10, 10),
+    y: e.y - e.r * 2.2 - 10,
+    txt: '' + dmg + (crit ? '!' : ''),
+    life: 0.75,
+    maxLife: 0.75,
+    color: resolvedColor,
+    size: resolvedSize,
+    _dmgAgg: true,
+  };
+  texts.push(entry);
+  if (e) e._dmgPop = { t: now, sum: dmg, crit: !!crit, entry };
+}
 
 function spawnPos(minD, maxD, r) {
   const z = (cam && cam.zoom) || 1;
@@ -37,12 +86,11 @@ function spawnEnemy(kind, at, opts = {}) {
   if (waveEvent === 'mega_horde' && !isBossType(type)) { hpMul *= 0.72; }
   const pos = at || (type === 'flower' ? spawnPos(260, 480, 40) : spawnPos(Math.max(W, H) * 0.55, Math.max(W, H) * 0.7, 30));
 
-  // Escalonamento implacável: inimigos ficam mais resistentes, velozes e letais conforme o jogador evolui seus atributos
-  const attrScale = player ? Math.max(0, player.level - 1) * 0.14 + Math.max(0, stats.dmg - 1) * 0.22 + Math.max(0, stats.atkRate - 1) * 0.35 : 0;
+  // Escalonamento suave por onda e dificuldade (sem punir atributos do jogador)
   const diff = DIFFICULTY_MODES[difficultyIdx] || DIFFICULTY_MODES[0];
-  const hpScale = (1.25 + (wave - 1) * 0.38 + Math.pow(Math.max(0, wave - 2), 1.68) * 0.20 + attrScale) * diff.hpMul;
+  const hpScale = (1.05 + Math.max(0, wave - 1) * 0.32 + Math.pow(Math.max(0, wave - 2), 1.52) * 0.15) * diff.hpMul;
   const hp = Math.max(2, Math.round(d.hp * hpMul * (isBossType(type) ? diff.hpMul : hpScale)));
-  const spdScale = (1.12 + Math.min(wave, 30) * 0.035 + Math.min(0.45, player ? (player.level - 1) * 0.025 : 0)) * diff.spdMul * (extra.mini ? 1.28 : 1) * (waveEvent === 'swarm' ? 1.18 : 1) * (waveEvent === 'bloodmoon' ? 1.22 : 1) * (waveEvent === 'mega_horde' ? 1.24 : 1);
+  const spdScale = Math.min(1.65, (1.05 + Math.min(wave, 24) * 0.022) * diff.spdMul * (extra.mini ? 1.25 : 1) * (waveEvent === 'swarm' ? 1.15 : 1) * (waveEvent === 'bloodmoon' ? 1.18 : 1) * (waveEvent === 'mega_horde' ? 1.20 : 1));
   const scaledDmg = d.dmg + (wave >= 5 ? 1 : 0) + (wave >= 10 && (elite || isBossType(type)) ? 1 : 0) + (wave >= 16 ? 1 : 0) + (waveEvent === 'bloodmoon' ? 1 : 0);
 
   const e = {
@@ -59,13 +107,14 @@ function spawnEnemy(kind, at, opts = {}) {
     e.coinT = 0.6;
   }
   if (isBossType(type)) {
-    bossCount++;
-    const bossAttrScale = player ? Math.max(0, player.level - 1) * 0.09 + Math.max(0, stats.dmg - 1) * 0.16 : 0;
-    const bossWaveScale = 1.35 + Math.max(0, wave - 5) * 0.25 + Math.pow(Math.max(0, bossCount - 1), 1.3) * 0.45 + bossAttrScale;
-    e.hp = e.maxHp = Math.round((d.hp + (bossCount - 1) * 160) * bossWaveScale * diff.hpMul);
+    if (!opts.secondaryBoss) bossCount++;
+    const bossWaveScale = 1.2 + Math.max(0, wave - 5) * 0.22 + Math.pow(Math.max(0, bossCount - 1), 1.25) * 0.35;
+    e.hp = e.maxHp = Math.round((d.hp + Math.max(0, bossCount - 1) * 140) * bossWaveScale * diff.hpMul * (opts.secondaryBoss ? 0.72 : 1));
     e.phase = 'chase'; e.pt = 2.4; e.cycle = 0; e.spawn = 1.2;
     if (type === 'aether_slider') { e.phase = 'hover'; e.pt = 1.1; SFX.bossAwake(); }
-    boss = e;
+    if (!boss || boss.dead || boss.hp <= 0 || (!opts.secondaryBoss && e.hp > boss.hp)) {
+      boss = e;
+    }
   }
   enemies.push(e);
   return e;
@@ -91,12 +140,30 @@ function getFeverBonus(p) {
 }
 
 const SYNERGIES = [
-  { id: 'solar_storm',     name: 'TEMPESTADE SOLAR',     col: '#ffb830', icon: 'S_Fire02',   req: () => stats.fire >= 3 && stats.bolt >= 3,     desc: 'Bolas de Fogo disparam Raios em Cadeia!' },
-  { id: 'cosmic_zero',     name: 'ZERO CÓSMICO',         col: '#62f6ff', icon: 'S_Ice01',    req: () => stats.ice >= 3 && stats.wave >= 3,      desc: 'Ondas Cósmicas estilhaçam inimigos congelados!' },
-  { id: 'blood_vortex',    name: 'VÓRTICE SANGUINÁRIO',  col: '#c844ff', icon: 'S_Magic04',  req: () => stats.vortex >= 2 && stats.venom >= 2,  desc: 'Vórtices explodem em Novas Tóxicas!' },
-  { id: 'infinity_blades', name: 'LÂMINAS DO INFINITO',  col: '#ff52d9', icon: 'S_Axe03',    req: () => stats.phantom >= 3 && stats.axe >= 3,   desc: 'Machados invocam Adagas Fantasmas no retorno!' },
-  { id: 'gravity_crush',   name: 'COLAPSO GRAVITACIONAL',col: '#ffd23f', icon: 'S_Earth01',  req: () => stats.earth >= 3 && stats.critNova >= 2,desc: 'Tremores puxam a horda e detonam Críticos!' },
+  { id: 'solar_storm',     name: 'TEMPESTADE SOLAR',     col: '#ffb830', icon: 'S_Fire02',   parts: ['fire', 'bolt'],     req: () => stats.fire >= 3 && stats.bolt >= 3,     desc: 'Bolas de Fogo disparam Raios em Cadeia!' },
+  { id: 'cosmic_zero',     name: 'ZERO CÓSMICO',         col: '#62f6ff', icon: 'S_Ice01',    parts: ['ice', 'wave'],      req: () => stats.ice >= 3 && stats.wave >= 3,      desc: 'Ondas Cósmicas estilhaçam inimigos congelados!' },
+  { id: 'blood_vortex',    name: 'VÓRTICE SANGUINÁRIO',  col: '#c844ff', icon: 'S_Magic04',  parts: ['vortex', 'venom'],  req: () => stats.vortex >= 2 && stats.venom >= 2,  desc: 'Vórtices explodem em Novas Tóxicas!' },
+  { id: 'infinity_blades', name: 'LÂMINAS DO INFINITO',  col: '#ff52d9', icon: 'S_Axe03',    parts: ['phantom', 'axe'],   req: () => stats.phantom >= 3 && stats.axe >= 3,   desc: 'Machados invocam Adagas Fantasmas no retorno!' },
+  { id: 'gravity_crush',   name: 'COLAPSO GRAVITACIONAL',col: '#ffd23f', icon: 'S_Earth01',  parts: ['earth', 'critNova'],req: () => stats.earth >= 3 && stats.critNova >= 2,desc: 'Tremores puxam a horda e detonam Críticos!' },
+  { id: 'thermal_shock',   name: 'CHOQUE TÉRMICO',       col: '#c844ff', icon: 'S_Fire02',   parts: ['fire', 'ice'],      req: () => stats.fire >= 5 && stats.ice >= 4,      desc: 'Bolas de Fogo causam dano bônus e desaceleram inimigos!' },
+  { id: 'thunder_freeze',  name: 'RAIO GLACIAL',         col: '#7ef4ff', icon: 'S_Light02',  parts: ['bolt', 'infTime'],  req: () => stats.bolt >= 5 && stats.infTime >= 1,  desc: 'Raios em Cadeia congelam inimigos atingidos!' },
 ];
+
+function getSynergyHint(upgradeId) {
+  if (!upgradeId || !stats) return null;
+  for (const syn of SYNERGIES) {
+    if (!syn.parts || !syn.parts.includes(upgradeId)) continue;
+    const unlocked = (player && player.synergies && player.synergies.has(syn.id)) || syn.req();
+    if (unlocked) continue;
+    const partnerId = syn.parts.find(id => id !== upgradeId);
+    const owned = ((typeof ups !== 'undefined' && ups && ups[partnerId]) || 0) >= 1 || ((stats[partnerId] || 0) >= 1);
+    if (owned) {
+      const partnerU = typeof UPGRADES !== 'undefined' ? UPGRADES.find(u => u.id === partnerId) : null;
+      return { name: syn.name, partnerName: partnerU ? partnerU.name : partnerId, col: syn.col };
+    }
+  }
+  return null;
+}
 
 function checkSynergies() {
   if (!player) return;
@@ -120,16 +187,24 @@ function checkSynergies() {
 
 function charThemeHex() {
   if (!player) return '#ffe042';
-  return player.char.weaponType === 'orange' ? '#ff8a14' : player.char.weaponType === 'star' ? '#ffe042' : SABER_COLORS[saberColorIndex].hex;
+  const wt = player.char.weaponType;
+  if (wt === 'void_blade') return '#4fe3ff';
+  if (wt === 'saber') return '#ffe08a';
+  if (wt === 'orange') return '#ff8a14';
+  if (wt === 'star') return '#ffe042';
+  return (typeof SABER_COLORS !== 'undefined' && SABER_COLORS[saberColorIndex]) ? SABER_COLORS[saberColorIndex].hex : '#ffe042';
 }
 
 function damageEnemy(e, dmg, fromX, fromY, power = 380, opts = {}) {
   if (e.dead || e.spawn > 0 || e.invul || e.burrowed) return false;
   if ((e.type === 'ghost' || e.type === 'necro_boss') && e.faded) return false;
+  dmg = Math.max(1, Math.round(dmg));
   let crit = false;
   const pref = (player && player.prefix) || null;
   const feverCrit = player ? getFeverBonus(player).critBonus : 0;
-  const critChance = stats.crit + (pref ? pref.critAdd : 0) + feverCrit;
+  const charCrit = (player && player.char && player.char.id === 'nyx') ? 0.08 : 0;
+  const noirCrit = (player && player.inNoirLight) ? 0.12 : 0;
+  const critChance = stats.crit + charCrit + noirCrit + (pref ? pref.critAdd : 0) + feverCrit;
   if (!opts.noCrit && Math.random() < critChance) {
     dmg *= 2; crit = true;
     burst(e.x, e.y - e.r, '#ffe042', 12, 260, 'spark');
@@ -137,22 +212,21 @@ function damageEnemy(e, dmg, fromX, fromY, power = 380, opts = {}) {
   }
   if (pref && pref.dmgMul && !opts.noCrit) { dmg = Math.max(1, Math.round(dmg * pref.dmgMul)); }
   if (pref && pref.kbMul && power) { power *= pref.kbMul; }
-  if (pref && pref.id === 'mythical' && player && player.ultMeter < 100) { player.ultMeter = Math.min(100, player.ultMeter + 0.6 * (stats.furyMul || 1)); }
+  if (pref && pref.id === 'mythical' && player && !player.ult && player.ultMeter < 100) { player.ultMeter = Math.min(100, player.ultMeter + 0.6 * (stats.furyMul || 1)); }
   if (stats.infPower) dmg = Math.ceil(dmg * (1 + 0.25 * stats.infPower));
   if (stats.bloodOrb && player && player.hp <= stats.maxHp * 0.5) dmg = Math.ceil(dmg * (1 + 0.20 * stats.bloodOrb));
   if (e.type === 'twilight_lich' && (e.lichShields || 0) > 0) {
-    e.lichShieldHits = (e.lichShieldHits || 0) + 1;
     dmg = Math.max(1, Math.ceil(dmg * 0.35));
-    if (e.lichShieldHits >= 4) {
-      e.lichShields--; e.lichShieldHits = 0;
-      SFX.shieldBreak();
-      if (typeof GPU_FX !== 'undefined') GPU_FX.shockwave(e.x, e.y - 30, 180, 0.035, 0.32);
-      fxRings.push({ kind: 'nova', x: e.x, y: e.y - 30, r: 16, maxR: 110, life: 0.3, max: 0.3, col: '#ffe042' });
-      texts.push({ x: e.x, y: e.y - 80, txt: 'ESCUDO DO LICH QUEBRADO!', life: 1.1, color: '#ffe042', size: 11 });
+    if (!opts.isPoison) {
+      e.lichShieldDmg = (e.lichShieldDmg || 0) + dmg;
+      if (e.lichShieldDmg >= Math.max(12, Math.round(e.maxHp * 0.08))) {
+        e.lichShields--; e.lichShieldDmg = 0;
+        SFX.shieldBreak();
+        if (typeof GPU_FX !== 'undefined') GPU_FX.shockwave(e.x, e.y - 30, 180, 0.035, 0.32);
+        fxRings.push({ kind: 'nova', x: e.x, y: e.y - 30, r: 16, maxR: 110, life: 0.3, max: 0.3, col: '#ffe042' });
+        pushCallout(e.x, e.y - 80, 'ESCUDO DO LICH QUEBRADO!', 1.1, '#ffe042', 11);
+      }
     }
-  }
-  if (crit && stats.infPower && !opts.isNova) {
-    fxRings.push({ kind: 'nova', x: e.x, y: e.y - 16, r: 10, maxR: 95, life: 0.25, max: 0.25, col: '#c844ff' });
   }
   if (e.eliteTrait && e.eliteTrait.id === 'armored') {
     dmg = Math.max(1, Math.ceil(dmg * 0.75));
@@ -165,7 +239,15 @@ function damageEnemy(e, dmg, fromX, fromY, power = 380, opts = {}) {
     const maxHit = Math.max(12, Math.ceil(e.maxHp * 0.07));
     if (dmg > maxHit) dmg = maxHit + Math.ceil((dmg - maxHit) * 0.2);
   }
+  dmg = Math.max(1, Math.round(dmg));
   totalDamageDealt += dmg;
+  const src = opts.source || 'attack';
+  if (typeof runDamageBySource === 'object' && runDamageBySource !== null) {
+    runDamageBySource[src] = (runDamageBySource[src] || 0) + dmg;
+  }
+  if (isBossType(e.type) && !opts.isPoison && !opts.isNova && player && player.combo > 0) {
+    player.comboT = Math.max(player.comboT, 1.8);
+  }
   e.hp -= dmg;
   if (isBossType(e.type) && !e.enragedTriggered && e.hp > 0 && e.hp <= e.maxHp * 0.5) {
     e.enragedTriggered = true;
@@ -178,7 +260,7 @@ function damageEnemy(e, dmg, fromX, fromY, power = 380, opts = {}) {
       GPU_FX.zoomPunch(0.055);
     }
     fxRings.push({ kind: 'nova', x: e.x, y: e.y - 20, r: 20, maxR: 220, life: 0.45, max: 0.45, col: '#ff3040' });
-    texts.push({ x: e.x, y: e.y - 95, txt: '🔥 CHEFE ENFURECIDO!', life: 1.8, color: '#ff385c', size: 15 });
+    pushCallout(e.x, e.y - 95, '🔥 CHEFE ENFURECIDO!', 1.8, '#ff385c', 15);
   }
   e.hurt = 0.18;
   if (stats.venom > 0 && !opts.isPoison) {
@@ -192,39 +274,66 @@ function damageEnemy(e, dmg, fromX, fromY, power = 380, opts = {}) {
   }
   burst(e.x, e.y - e.r, '#ffffff', 4, 180, 'spark');
   burst(e.x, e.y - e.r, opts.color || charThemeHex(), 5, 210, 'spark');
-  texts.push({ x: e.x + rand(-10, 10), y: e.y - e.r * 2.2 - 10, txt: '' + dmg + (crit ? '!' : ''), life: 0.8, color: crit ? '#ffd23f' : (opts.isPoison ? '#7dff7a' : '#ffffff'), size: crit ? 16 : 11 });
+  pushDamageNumber(e, dmg, crit, opts.isPoison ? '#7dff7a' : '#ffffff');
   if (crit && (stats.critNova > 0 || dmg >= 8) && !opts.isNova && typeof GPU_FX !== 'undefined') {
     GPU_FX.shockwave(e.x, e.y - 16, 140, 0.022, 0.25);
     GPU_FX.chroma(0.004);
     GPU_FX.zoomPunch(0.018);
   }
+  if (crit && stats.infPower && !opts.isNova) {
+    const infR = 95;
+    fxRings.push({ kind: 'nova', x: e.x, y: e.y - 16, r: 10, maxR: infR, life: 0.25, max: 0.25, col: '#c844ff' });
+    const infDmg = Math.max(1, Math.round(dmg * 0.35));
+    const infCand = typeof enemyGrid !== 'undefined' ? enemyGrid.query(e.x, e.y, infR + 48, _combatGridBuf).slice() : enemies;
+    for (let i = 0; i < infCand.length; i++) {
+      const o = infCand[i];
+      if (o && !o.dead && o !== e && Math.hypot(o.x - e.x, o.y - e.y) < infR + o.r) {
+        damageEnemy(o, infDmg, e.x, e.y, 180, { color: '#c844ff', noFreeze: true, silent: true, noCrit: true, isNova: true, source: 'infPower' });
+      }
+    }
+  }
   if (crit && stats.critNova > 0 && !opts.isNova) {
     const nr = 75 + stats.critNova * 20;
     fxRings.push({ kind: 'nova', x: e.x, y: e.y - e.r * 0.5, r: 10, maxR: nr, life: 0.25, max: 0.25, col: '#d26bff' });
-    const ndmg = Math.max(1, Math.round(dmg * 0.4 * stats.critNova));
-    for (const o of enemies) {
-      if (!o.dead && o !== e && Math.hypot(o.x - e.x, o.y - e.y) < nr + o.r) {
-        damageEnemy(o, ndmg, e.x, e.y, 200, { color: '#d26bff', noFreeze: true, silent: true, noCrit: true, isNova: true });
+    const mul = [0, 0.25, 0.45, 0.65][Math.min(3, stats.critNova)];
+    const ndmg = Math.max(1, Math.round(dmg * mul));
+    const cand = typeof enemyGrid !== 'undefined' ? enemyGrid.query(e.x, e.y, nr + 48, _combatGridBuf).slice() : enemies;
+    for (let i = 0; i < cand.length; i++) {
+      const o = cand[i];
+      if (o && !o.dead && o !== e && Math.hypot(o.x - e.x, o.y - e.y) < nr + o.r) {
+        damageEnemy(o, ndmg, e.x, e.y, 200, { color: '#d26bff', noFreeze: true, silent: true, noCrit: true, isNova: true, source: 'critNova' });
       }
     }
   }
   if (stats.ricochet > 0 && !opts.isRicochet && !opts.isPoison && !opts.isNova && Math.random() < stats.ricochet * 0.24) {
     let ricTarget = null, rDist = 240;
-    for (const o of enemies) {
-      if (o === e || o.dead || o.spawn > 0 || (o.type === 'ghost' && o.faded)) continue;
+    const ricCand = typeof enemyGrid !== 'undefined' ? enemyGrid.query(e.x, e.y, rDist + 48, _combatGridBuf) : enemies;
+    for (let i = 0; i < ricCand.length; i++) {
+      const o = ricCand[i];
+      if (!o || o === e || o.dead || o.spawn > 0 || ((o.type === 'ghost' || o.type === 'necro_boss') && o.faded)) continue;
       const d = Math.hypot(o.x - e.x, o.y - e.y);
       if (d < rDist) { rDist = d; ricTarget = o; }
     }
     if (ricTarget) {
       bolts.push({ pts: [e.x, e.y - e.r, ricTarget.x, ricTarget.y - ricTarget.r], life: 0.18 });
-      damageEnemy(ricTarget, Math.max(1, Math.round(dmg * 0.65)), e.x, e.y, 140, { color: '#5be8ff', noFreeze: true, silent: true, isRicochet: true });
+      damageEnemy(ricTarget, Math.max(1, Math.round(dmg * 0.65)), e.x, e.y, 140, { color: '#5be8ff', noFreeze: true, silent: true, isRicochet: true, source: 'ricochet' });
+    }
+  }
+  if (opts.source === 'nyx_blade' && !e.dead && e.hp > 0) {
+    e.voidMarks = (e.voidMarks || 0) + 1;
+    if (e.voidMarks >= 3) {
+      e.voidMarks = 0;
+      burst(e.x, e.y - e.r, '#4fe3ff', 14, 240, 'diamond');
+      fxRings.push({ kind: 'nova', x: e.x, y: e.y - e.r * 0.5, r: 8, maxR: 72, life: 0.24, max: 0.24, col: '#4fe3ff' });
+      damageEnemy(e, Math.max(2, Math.round(stats.dmg * 2.5)), e.x, e.y, 160, { color: '#4fe3ff', noFreeze: true, silent: true, isNova: true, source: 'marca_sombria' });
     }
   }
   if (!opts.silent) SFX.hit();
   // Hit-stop otimizado: throttle com intervalo mínimo de 180ms para evitar micro-congelamentos contínuos em hordas
   if (!opts.noFreeze && (crit || isBossType(e.type) || e.elite)) {
-    if (!lastHitStopT || (typeof time !== 'undefined' && time - lastHitStopT > 0.18)) {
-      lastHitStopT = typeof time !== 'undefined' ? time : performance.now() / 1000;
+    const nowT = typeof time !== 'undefined' ? time : performance.now() / 1000;
+    if (!lastHitStopT || nowT - lastHitStopT > 0.18 || nowT < lastHitStopT) {
+      lastHitStopT = nowT;
       freeze = Math.min(0.025, crit ? 0.022 : 0.014);
     }
   }
@@ -232,7 +341,7 @@ function damageEnemy(e, dmg, fromX, fromY, power = 380, opts = {}) {
     shake = Math.max(shake, 3);
     addTrauma(0.16);
   }
-  if (e.hp <= 0) killEnemy(e);
+  if (!e.dead && e.hp <= 0) killEnemy(e);
   return true;
 }
 
@@ -263,7 +372,7 @@ function killEnemy(e) {
       GPU_FX.shockwave(p.x, p.y - 25, 220, 0.035, 0.35);
       GPU_FX.zoomPunch(0.035);
     }
-    texts.push({ x: p.x, y: p.y - 145, txt: '🔥 FEBRE: ' + fb.label, life: 1.6, color: fb.col, size: 14 });
+    pushCallout(p.x, p.y - 145, '🔥 FEBRE: ' + fb.label, 1.6, fb.col, 14);
   }
 
   // Multi-abate rápido (5+ monstros em 0.45s)
@@ -271,10 +380,10 @@ function killEnemy(e) {
   p.multiKillT = 0.45;
   if (p.multiKillCnt >= 5 && p.multiKillCnt % 5 === 0) {
     if (SFX.multiKill) SFX.multiKill();
-    p.ultMeter = Math.min(100, p.ultMeter + 6 * (stats.furyMul || 1));
+    if (!p.ult) p.ultMeter = Math.min(100, p.ultMeter + 6 * (stats.furyMul || 1));
     score += p.multiKillCnt * 12;
     if (typeof GPU_FX !== 'undefined') GPU_FX.shockwave(e.x, e.y, 170, 0.028, 0.28);
-    texts.push({ x: e.x, y: e.y - 52, txt: '⚡ MULTI-ABATE x' + p.multiKillCnt + '!', life: 1.25, color: '#62f6ff', size: 12 });
+    pushCallout(e.x, e.y - 52, '⚡ MULTI-ABATE x' + p.multiKillCnt + '!', 1.25, '#62f6ff', 12);
   }
 
   // Essência Abissal Contínua a cada 100 abates
@@ -282,15 +391,16 @@ function killEnemy(e) {
   if (killMilestone > (p.lastEssenceKillMilestone || 0)) {
     p.lastEssenceKillMilestone = killMilestone;
     soulEssences += 1;
+    if (typeof runEssencesGained !== 'undefined') runEssencesGained += 1;
     if (typeof saveProfileSoon === 'function') saveProfileSoon();
-    texts.push({ x: p.x, y: p.y - 165, txt: '✦ +1 ESSÊNCIA ABISSAL (' + (killMilestone * 100) + ' ABATES)!', life: 2.0, color: '#c844ff', size: 12 });
+    pushCallout(p.x, p.y - 165, '✦ +1 ESSÊNCIA ABISSAL (' + (killMilestone * 100) + ' ABATES)!', 2.0, '#c844ff', 12);
   }
 
   if (stats.bloodOrb && p.combo % 12 === 0 && p.hp < stats.maxHp) p.hp = Math.min(stats.maxHp, p.hp + 1);
   if (p.combo > maxCombo) maxCombo = p.combo;
   bestiaryKills[e.type] = (bestiaryKills[e.type] || 0) + 1;
   if (typeof saveProfileSoon === 'function') saveProfileSoon();
-  p.ultMeter = Math.min(100, p.ultMeter + (isBossType(e.type) ? 40 : e.elite ? 10 : 3.2) * (stats.furyMul || 1));
+  if (!p.ult) p.ultMeter = Math.min(100, p.ultMeter + (isBossType(e.type) ? 40 : e.elite ? 10 : 3.2) * (stats.furyMul || 1));
   const diff = DIFFICULTY_MODES[difficultyIdx] || DIFFICULTY_MODES[0];
   const mult = 1 + Math.floor(p.combo / 10) * 0.25;
   score += Math.round(e.score * mult * diff.scoreMul);
@@ -300,7 +410,7 @@ function killEnemy(e) {
       p.bestStreakMilestone = cnt;
       coins += bonusCoins;
       score += cnt * 5;
-      texts.push({ x: p.x, y: p.y - 135, txt: `${title} +${bonusCoins} MOEDAS`, life: 1.6, color: col, size: 15 });
+      pushCallout(p.x, p.y - 135, `${title} +${bonusCoins} MOEDAS`, 1.6, col, 15);
       fxRings.push({ kind: 'nova', x: p.x, y: p.y - 25, r: 15, maxR: 150, life: 0.35, max: 0.35, col });
       SFX.magnet();
     }
@@ -317,12 +427,24 @@ function killEnemy(e) {
   if (e.poisonT > 0 && stats.venom > 0) {
     const vR = 65 + stats.venom * 18;
     fxRings.push({ kind: 'nova', x: e.x, y: e.y - e.r * 0.5, r: 10, maxR: vR, life: 0.28, max: 0.28, col: '#5dff6b' });
-    for (const o of enemies) {
-      if (!o.dead && o !== e && Math.hypot(o.x - e.x, o.y - e.y) < vR + o.r) {
+    const vCand = typeof enemyGrid !== 'undefined' ? enemyGrid.query(e.x, e.y, vR + 48, _combatGridBuf).slice() : enemies;
+    for (let i = 0; i < vCand.length; i++) {
+      const o = vCand[i];
+      if (o && !o.dead && o !== e && Math.hypot(o.x - e.x, o.y - e.y) < vR + o.r) {
         o.poisonT = Math.max(o.poisonT || 0, 3.0);
         o.poisonDmg = Math.max(o.poisonDmg || 0, stats.venom + 1);
-        damageEnemy(o, stats.venom * 2, e.x, e.y, 150, { color: '#5dff6b', noFreeze: true, silent: true, noCrit: true, isPoison: true });
+        damageEnemy(o, stats.venom * 2, e.x, e.y, 150, { color: '#5dff6b', noFreeze: true, silent: true, noCrit: true, isPoison: true, source: 'venom' });
       }
+    }
+  }
+
+  if (e.cursedGuard) {
+    const remainingGuard = enemies.some(o => o !== e && !o.dead && o.cursedGuard);
+    if (!remainingGuard) {
+      const dropX = e.cursedDropPos ? e.cursedDropPos.x : e.x;
+      const dropY = e.cursedDropPos ? e.cursedDropPos.y : e.y;
+      dropItem('chest', dropX, dropY);
+      pushCallout(dropX, dropY - 60, '★ EMBOSCADA VENCIDA! BAÚ!', 2.0, '#ffd23f', 13);
     }
   }
 
@@ -344,7 +466,7 @@ function killEnemy(e) {
     for (let i = 0; i < 12; i++) dropItem('coin', e.x, e.y);
     for (let i = 0; i < 3; i++) dropItem('ruby', e.x, e.y);
     p.pendingLevels++;
-    texts.push({ x: e.x, y: e.y - 80, txt: '★ ALVO ELIMINADO! +1 NÍVEL!', life: 2.0, color: '#ffd23f', size: 14 });
+    pushCallout(e.x, e.y - 80, '★ ALVO ELIMINADO! +1 NÍVEL!', 2.0, '#ffd23f', 14);
   }
 
   let xp = e.xp;
@@ -362,7 +484,7 @@ function killEnemy(e) {
   }
 
   if (e.elite) { for (let i = 0; i < 4; i++) dropItem('coin', e.x, e.y); dropItem('potion', e.x, e.y); }
-  if (stats.vamp && Math.random() < stats.vamp * 0.035 && p.hp < stats.maxHp) { p.hp++; texts.push({ x: p.x, y: p.y - 110, txt: '+1', life: 0.8, color: '#ff5d7a', size: 12 }); }
+  if (stats.vamp && Math.random() < stats.vamp * 0.035 && p.hp < stats.maxHp) { p.hp++; pushCallout(p.x, p.y - 110, '+1', 0.8, '#ff5d7a', 12); }
   if (e.big) for (let i = 0; i < 3; i++) spawnEnemy('minislime', { x: e.x + rand(-20, 20), y: e.y + rand(-20, 20) }, { instant: true, noElite: true });
   if (e.eliteTrait && e.eliteTrait.id === 'volatile') {
     SFX.explode();
@@ -372,7 +494,7 @@ function killEnemy(e) {
     if (player && Math.hypot(player.x - e.x, player.y - e.y) < 115) hurtPlayer(1, e.x, e.y, 'Explosão Volátil');
   }
   if (isBossType(e.type)) {
-    const otherBoss = enemies.find(o => !o.dead && o !== e && isBossType(o.type));
+    const otherBoss = enemies.filter(o => !o.dead && o !== e && isBossType(o.type)).sort((a, b) => b.hp - a.hp)[0];
     boss = otherBoss || null;
     SFX.bossDie();
     shake = 10; freeze = 0.06;
@@ -386,11 +508,11 @@ function killEnemy(e) {
       GPU_FX.flash(1, 0.9, 0.6, 0.22);
     }
     burst(e.x, e.y - e.r, '#ffd23f', 36, 360, 'spark');
-    const essGain = 3 + Math.floor(wave / 5) * 2;
+    const essGain = Math.max(1, Math.round((3 + Math.floor(wave / 5) * 2) * (diff.essenceMul || 1)));
     soulEssences += essGain;
-    localStorage.setItem('gabriel_essences', soulEssences);
+    if (typeof runEssencesGained !== 'undefined') runEssencesGained += essGain;
     if (typeof saveProfile === 'function') saveProfile();
-    texts.push({ x: e.x, y: e.y - 115, txt: '+' + essGain + ' ESSÊNCIA ABISSAL!', life: 2.0, color: '#c844ff', size: 13 });
+    pushCallout(e.x, e.y - 115, '+' + essGain + ' ESSÊNCIA ABISSAL!', 2.0, '#c844ff', 13);
     for (let i = 0; i < 22; i++) dropItem('coin', e.x, e.y);
     dropItem('chest', e.x, e.y);
     if (!boss) {
@@ -407,7 +529,12 @@ function killEnemy(e) {
 }
 
 function enemyShoot(e, ang, speed = 200, r = 7, color = 'purple') {
-  ebullets.push({ x: e.x, y: e.y - e.r * 1.2, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, r, life: 6, color });
+  ebullets.push({
+    x: e.x, y: e.y - e.r * 1.2,
+    vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed,
+    r, life: 6, color,
+    dmg: Math.max(1, (e && e.dmg) || 1),
+  });
 }
 
 function burst(x, y, color, n, spd, kind = 'spark', add = true) {
@@ -426,28 +553,46 @@ function gainXp(n) {
   while (p.xp >= p.xpNext) {
     p.xp -= p.xpNext;
     p.level++;
-    p.xpNext = Math.floor(12 + p.level * 6.5 + Math.pow(p.level, 1.72));
+    p.xpNext = Math.floor(10 + p.level * 7 + Math.pow(p.level, 1.65));
     p.pendingLevels++;
   }
+}
+
+function pickWeightedUpgrades(pool, count = 3) {
+  const remaining = pool.slice();
+  const choices = [];
+  while (choices.length < count && remaining.length > 0) {
+    let totalW = 0;
+    const weights = remaining.map(u => {
+      const w = ((ups && (ups[u.id] || 0) > 0) || getSynergyHint(u.id)) ? 1.35 : 1;
+      totalW += w;
+      return w;
+    });
+    let r = Math.random() * totalW;
+    let idx = remaining.length - 1;
+    for (let i = 0; i < remaining.length; i++) {
+      r -= weights[i];
+      if (r <= 0) { idx = i; break; }
+    }
+    choices.push(remaining.splice(idx, 1)[0]);
+  }
+  return choices;
 }
 
 function openLevelUp() {
   const avail = UPGRADES.filter(u => !bannedUpgrades.has(u.id) && (ups[u.id] || 0) < u.max);
   if (!avail.length) {
+    const levels = Math.max(1, player.pendingLevels);
     player.pendingLevels = 0;
     player.hp = stats.maxHp;
-    coins += 25;
+    coins += 25 * levels;
     player.ultMeter = 100;
-    texts.push({ x: player.x, y: player.y - 120, txt: '★ BÊNÇÃO SUPREMA: VIDA CHEIA + 25 MOEDAS!', life: 1.8, color: '#ffd23f', size: 13 });
+    pushCallout(player.x, player.y - 120, `★ BÊNÇÃO SUPREMA: VIDA CHEIA + ${25 * levels} MOEDAS!`, 1.8, '#ffd23f', 13);
     SFX.level();
     return;
   }
-  const choices = [];
-  while (choices.length < 3 && choices.length < avail.length) {
-    const u = pick(avail);
-    if (!choices.includes(u)) choices.push(u);
-  }
-  levelChoices = choices; levelSel = 0;
+  levelChoices = pickWeightedUpgrades(avail, 3);
+  levelSel = 0;
   state = 'levelup';
   panelOpenAt = performance.now();
   SFX.level();
@@ -462,10 +607,17 @@ function rerollLevelUp() {
   if (avail.length <= 1) return;
   coins -= cost;
   rerollsUsed++;
-  const choices = [];
-  while (choices.length < 3 && choices.length < avail.length) {
-    const u = pick(avail);
-    if (!choices.includes(u)) choices.push(u);
+  const curIds = new Set((levelChoices || []).map(c => c.id));
+  let choices;
+  if (avail.length > 3) {
+    const fresh = avail.filter(u => !curIds.has(u.id));
+    choices = pickWeightedUpgrades(fresh, 3);
+    if (choices.length < 3) {
+      const rest = avail.filter(u => !choices.includes(u));
+      choices = choices.concat(pickWeightedUpgrades(rest, 3 - choices.length));
+    }
+  } else {
+    choices = pickWeightedUpgrades(avail, 3);
   }
   levelChoices = choices; levelSel = 0;
   SFX.shrine();
@@ -476,9 +628,15 @@ function banishSelectedUpgrade() {
   bannedUpgrades.add(targetU.id);
   bansLeft--;
   const avail = UPGRADES.filter(u => !bannedUpgrades.has(u.id) && (ups[u.id] || 0) < u.max && !levelChoices.includes(u));
-  if (avail.length > 0) levelChoices[levelSel] = pick(avail);
+  if (avail.length > 0) levelChoices[levelSel] = pickWeightedUpgrades(avail, 1)[0];
   else levelChoices.splice(levelSel, 1);
-  levelSel = Math.min(levelSel, Math.max(0, levelChoices.length - 1));
+  if (levelChoices.length === 0) {
+    player.pendingLevels = Math.max(0, player.pendingLevels - 1);
+    state = 'play';
+    SFX.shieldBreak();
+    return;
+  }
+  levelSel = Math.min(levelSel, levelChoices.length - 1);
   SFX.shieldBreak();
 }
 function chooseUpgrade(i) {
@@ -519,13 +677,25 @@ let shopToast = null;
 function buyShopItem(i) {
   const item = SHOP_ITEMS[i];
   if (!item) return;
+  if (item.maxBuys && (shopBuys[item.id] || 0) >= item.maxBuys) {
+    shopToast = { txt: '❌ ESTOQUE ESGOTADO!', until: performance.now() + 1500, col: '#ff5d5d' };
+    SFX.shopNo();
+    gamepadRumble(0.4, 0.5, 140);
+    return;
+  }
+  if (item.id === 'blood_pact' && player.hp <= 2) {
+    shopToast = { txt: '❌ PRECISA DE >1 CORAÇÃO!', until: performance.now() + 1500, col: '#ff5d5d' };
+    SFX.shopNo();
+    gamepadRumble(0.4, 0.5, 140);
+    return;
+  }
   const curCost = item.cost;
   if (coins >= curCost) {
     coins -= curCost;
     shopBuys[item.id] = (shopBuys[item.id] || 0) + 1;
     item.buy(stats, player);
     shopToast = { txt: '✓ COMPROU ' + item.name.toUpperCase() + '!', until: performance.now() + 1500, col: '#7aff7a' };
-    texts.push({ x: player.x, y: player.y - 90, txt: 'COMPRADO!', life: 0.9, color: '#7aff7a', size: 14 });
+    pushCallout(player.x, player.y - 90, 'COMPRADO!', 0.9, '#7aff7a', 14);
     SFX.shopBuy();
     gamepadRumble(0.2, 0.4, 100);
   } else {
@@ -586,7 +756,7 @@ function startAttack(fromMouse, fromTouch) {
   const rateMul = stats.atkRate * (1 + berserkBonus + feverAtkBonus) * (p.frenzyT > 0 ? 1.55 : 1) * prefSpd;
   const dur = (p.char.weaponType === 'saber' ? 0.32 : 0.25) / rateMul;
   p.comboSwing = ((p.comboSwing || 0) + 1) % 3;
-  p.attack = { t: 0, dur, hit: new Set(), dir: p.dir, flip: c < 0, combo: p.comboSwing };
+  p.attack = { t: 0, dur, hit: new Set(), dir: p.dir, flip: c < 0, combo: p.comboSwing, heavy: p.comboSwing === 2, prefSize };
 
   const shotCount = 1 + (stats.multi || 0);
 
@@ -600,9 +770,9 @@ function startAttack(fromMouse, fromTouch) {
       pshots.push({
         kind: 'star', x: p.x + Math.cos(an) * 20, y: p.y - 36 + Math.sin(an) * 20,
         vx: Math.cos(an) * starSpeed, vy: Math.sin(an) * starSpeed,
-        r: (isEmpowered ? 26 : 16) * stats.range, dmg: (stats.dmg + 1) * (isEmpowered ? 2 : 1),
+        r: (isEmpowered ? 26 : 16) * stats.range * prefSize, dmg: (stats.dmg + 1) * (isEmpowered ? 2 : 1),
         pierce: isEmpowered ? 5 : 2, life: 1.25, rot: rand(0, 6),
-        hit: new Set()
+        hit: new Set(), source: 'star'
       });
     }
   } else if (p.char.weaponType === 'orange') {
@@ -613,22 +783,22 @@ function startAttack(fromMouse, fromTouch) {
       pshots.push({
         kind: 'orange', x: p.x + Math.cos(an) * 22, y: p.y - 34 + Math.sin(an) * 22,
         vx: Math.cos(an) * orangeSpeed, vy: Math.sin(an) * orangeSpeed,
-        r: 16 * stats.range, dmg: stats.dmg + 1, pierce: 1, life: 1.3, rot: rand(0, 6),
-        hit: new Set()
+        r: 16 * stats.range * prefSize, dmg: stats.dmg + 1, pierce: 1, life: 1.3, rot: rand(0, 6),
+        hit: new Set(), source: 'orange'
       });
     }
   } else if (p.char.weaponType === 'void_blade') {
     // Nyx: Lâminas Espectrais Perfurantes em Leque Rápido
     SFX.slash();
     const bladeSpeed = 680 * Math.min(1.5, 0.88 + stats.range * 0.15);
-    const bladeCount = Math.max(2, shotCount + 1);
+    const bladeCount = 1 + (stats.multi || 0);
     for (const an of spreadAngles(a, bladeCount, 0.14)) {
       pshots.push({
         kind: 'dagger', x: p.x + Math.cos(an) * 22, y: p.y - 34 + Math.sin(an) * 22,
         vx: Math.cos(an) * bladeSpeed, vy: Math.sin(an) * bladeSpeed,
-        r: 15 * stats.range, dmg: Math.max(1, Math.round((stats.dmg + 1) * 1.1)),
-        pierce: 4, life: 0.95, rot: an,
-        hit: new Set()
+        r: 15 * stats.range * prefSize, dmg: stats.dmg,
+        pierce: 2, life: 0.95, rot: an,
+        hit: new Set(), source: 'nyx_blade'
       });
     }
     burst(p.x + c * 20, p.y - 34 + s * 20, '#4fe3ff', 6, 160, 'spark');
@@ -693,6 +863,8 @@ function hitBarrel(b) {
     return;
   }
   if (b.kind === 'shroom') {
+    if (b.shroomCdUntil && time < b.shroomCdUntil) return;
+    b.shroomCdUntil = time + 12;
     b.hurt = 0.25;
     burst(b.x, b.y - 12, '#d86bff', 8, 130);
     if (player) player.frenzyT = Math.max(player.frenzyT || 0, 1.5);
@@ -709,12 +881,12 @@ function hitBarrel(b) {
       burst(b.x, b.y - 18, '#ff2244', 28, 300);
       for (const e of enemies) {
         if (!e.dead && Math.hypot(e.x - b.x, e.y - b.y) < 170 + e.r) {
-          damageEnemy(e, 10 + wave * 2, b.x, b.y, 460, { color: '#ff2244' });
+          damageEnemy(e, 10 + wave * 2, b.x, b.y, 460, { color: '#ff2244', source: 'barrel' });
         }
       }
       for (let i = 0; i < 2; i++) dropItem('ruby', b.x + rand(-15, 15), b.y + rand(-15, 15));
       for (let i = 0; i < 5; i++) dropItem('coin', b.x, b.y);
-      texts.push({ x: b.x, y: b.y - 46, txt: '🩸 OBELISCO SANGRENTO QUEBRADO!', life: 1.4, color: '#ff4d6d', size: 11 });
+      pushCallout(b.x, b.y - 46, '🩸 OBELISCO SANGRENTO QUEBRADO!', 1.4, '#ff4d6d', 11);
       score += 65;
       return;
     }
@@ -725,11 +897,11 @@ function hitBarrel(b) {
       for (const e of enemies) {
         if (!e.dead && Math.hypot(e.x - b.x, e.y - b.y) < 200 + e.r) {
           e.freezeT = Math.max(e.freezeT || 0, 3.0);
-          damageEnemy(e, 8 + wave * 2, b.x, b.y, 420, { color: '#7ef4ff' });
+          damageEnemy(e, 8 + wave * 2, b.x, b.y, 420, { color: '#7ef4ff', source: 'barrel' });
         }
       }
       for (let i = 0; i < 3; i++) dropItem('gem', b.x + rand(-16, 16), b.y + rand(-16, 16));
-      texts.push({ x: b.x, y: b.y - 46, txt: '❄️ EXPLOSÃO GLACIAL!', life: 1.4, color: '#7ef4ff', size: 11 });
+      pushCallout(b.x, b.y - 46, '❄️ EXPLOSÃO GLACIAL!', 1.4, '#7ef4ff', 11);
       score += 60;
       return;
     }
@@ -737,7 +909,7 @@ function hitBarrel(b) {
       triggerExplosion(b.x, b.y - 12, 165, 12 + wave * 2, true);
       for (let i = 0; i < 4; i++) dropItem('coin', b.x, b.y);
       dropItem('ruby', b.x, b.y);
-      texts.push({ x: b.x, y: b.y - 46, txt: '☀️ MONÓLITO SOLAR DETONADO!', life: 1.4, color: '#ffb82e', size: 11 });
+      pushCallout(b.x, b.y - 46, '☀️ MONÓLITO SOLAR DETONADO!', 1.4, '#ffb82e', 11);
       score += 70;
       return;
     }
@@ -749,19 +921,24 @@ function hitBarrel(b) {
       if (luckRoll < 0.30) {
         for (let i = 0; i < 8; i++) dropItem('coin', b.x, b.y);
         dropItem('ruby', b.x, b.y);
-        texts.push({ x: b.x, y: b.y - 45, txt: '🍀 LUCKY: CHUVA DE OURO!', life: 1.5, color: '#ffe042', size: 12 });
+        pushCallout(b.x, b.y - 45, '🍀 LUCKY: CHUVA DE OURO!', 1.5, '#ffe042', 12);
       } else if (luckRoll < 0.58) {
-        player.ultMeter = 100;
+        if (!player.ult) player.ultMeter = 100;
         player.frenzyT = Math.max(player.frenzyT || 0, 7);
-        texts.push({ x: b.x, y: b.y - 45, txt: '⚡ LUCKY: PODER DO INFINITO!', life: 1.5, color: '#d66fff', size: 12 });
+        pushCallout(b.x, b.y - 45, '⚡ LUCKY: PODER DO INFINITO!', 1.5, '#d66fff', 12);
       } else if (luckRoll < 0.80) {
         spawnTerrariaFallenStar(b.x + rand(-80, 80), b.y + rand(-80, 80));
         dropItem('potion', b.x, b.y);
-        texts.push({ x: b.x, y: b.y - 45, txt: '☄ LUCKY: ESTRELA CADENTE!', life: 1.5, color: '#62f6ff', size: 12 });
+        pushCallout(b.x, b.y - 45, '☄ LUCKY: ESTRELA CADENTE!', 1.5, '#62f6ff', 12);
       } else {
-        for (let i = 0; i < 4; i++) spawnEnemy(pick(['slime', 'chaos_imp', 'bat']), { x: clamp(b.x + rand(-70, 70), 60, WORLD.w - 60), y: clamp(b.y + rand(-70, 70), 100, WORLD.h - 40) }, { noElite: true });
+        for (let i = 0; i < 4; i++) {
+          const pos = typeof safeSpawnNear === 'function'
+            ? safeSpawnNear(b.x, b.y, 40, 95, 16)
+            : { x: clamp(b.x + rand(-70, 70), 60, WORLD.w - 60), y: clamp(b.y + rand(-70, 70), 100, WORLD.h - 40) };
+          spawnEnemy(pick(['slime', 'chaos_imp', 'bat']), pos, { noElite: true });
+        }
         dropItem('chest', b.x, b.y);
-        texts.push({ x: b.x, y: b.y - 45, txt: '🎲 LUCKY: EMBOSCADA + BAÚ!', life: 1.6, color: '#ff8a3d', size: 12 });
+        pushCallout(b.x, b.y - 45, '🎲 LUCKY: EMBOSCADA + BAÚ!', 1.6, '#ff8a3d', 12);
       }
       score += 35;
       return;
@@ -773,12 +950,12 @@ function hitBarrel(b) {
       for (const e of enemies) {
         if (!e.dead && Math.hypot(e.x - b.x, e.y - b.y) < 180 + e.r) {
           e.slow = Math.max(e.slow || 0, 3.0);
-          damageEnemy(e, 8 + wave * 2, b.x, b.y, 450, { color: '#62f6ff' });
+          damageEnemy(e, 8 + wave * 2, b.x, b.y, 450, { color: '#62f6ff', source: 'barrel' });
         }
       }
       for (let i = 0; i < 3; i++) dropItem('gem', b.x + rand(-20, 20), b.y + rand(-20, 20));
       if (Math.random() < 0.4) dropItem('ruby', b.x, b.y);
-      texts.push({ x: b.x, y: b.y - 44, txt: 'GEODO ARCANO EXPLODIU!', life: 1.2, color: '#62f6ff', size: 11 });
+      pushCallout(b.x, b.y - 44, 'GEODO ARCANO EXPLODIU!', 1.2, '#62f6ff', 11);
       score += 50;
       return;
     }
@@ -787,7 +964,7 @@ function hitBarrel(b) {
       fxRings.push({ kind: 'nova', x: b.x, y: b.y - 16, r: 12, maxR: 110, life: 0.3, max: 0.3, col: '#c844ff' });
       for (let i = 0; i < 4; i++) dropItem('coin', b.x, b.y);
       dropItem('ruby', b.x, b.y);
-      texts.push({ x: b.x, y: b.y - 45, txt: 'TOTEM DESTRUÍDO!', life: 1.2, color: '#c844ff', size: 11 });
+      pushCallout(b.x, b.y - 45, 'TOTEM DESTRUÍDO!', 1.2, '#c844ff', 11);
       score += 60;
       return;
     }
@@ -814,32 +991,39 @@ function collect(k) {
   if ((k.kind === 'coin' || k.kind === 'gem' || k.kind === 'ruby') && p.combo > 0) {
     p.comboT = Math.max(p.comboT, 1.9);
   }
-  if (k.kind === 'coin') { coins += (Math.random() < ((stats.coinMul || 1) - 1) ? 2 : 1); score += 10; SFX.coin(); }
+  if (k.kind === 'coin') {
+    const cm = stats.coinMul || 1;
+    const whole = Math.floor(cm);
+    const gain = whole + (Math.random() < (cm - whole) ? 1 : 0);
+    coins += Math.max(1, gain);
+    score += 10;
+    SFX.coin();
+  }
   else if (k.kind === 'gem') { gainXp(1); SFX.gem(); }
   else if (k.kind === 'ruby') { gainXp(5); SFX.gem(); beep(1600, 0.08, 'triangle', 0.04); }
   else if (k.kind === 'star') {
     SFX.ult();
-    p.ultMeter = Math.min(100, (p.ultMeter || 0) + 35 * (stats.furyMul || 1));
+    if (!p.ult) p.ultMeter = Math.min(100, (p.ultMeter || 0) + 35 * (stats.furyMul || 1));
     p.frenzyT = Math.max(p.frenzyT || 0, 6);
     score += 50;
-    texts.push({ x: p.x, y: p.y - 110, txt: '+35 FÚRIA! (Estrela Cadente)', life: 1.3, color: '#ffee55', size: 13 });
+    pushCallout(p.x, p.y - 110, '+35 FÚRIA! (Estrela Cadente)', 1.3, '#ffee55', 13);
     burst(p.x, p.y - 40, '#ffee55', 20, 220, 'diamond');
   } else if (k.kind === 'potion') {
     p.hp = Math.min(stats.maxHp, p.hp + 2); SFX.potion();
-    texts.push({ x: p.x, y: p.y - 110, txt: '+2 VIDA', life: 1, color: '#ff7a9c', size: 12 });
+    pushCallout(p.x, p.y - 110, '+2 VIDA', 1.0, '#ff7a9c', 12);
     burst(p.x, p.y - 40, '#ff7a9c', 14, 160, 'diamond');
   } else if (k.kind === 'magnet_orb') {
     SFX.magnet();
     for (const o of pickups) if (o.kind !== 'chest') o.pull = true;
     if (typeof GPU_FX !== 'undefined') GPU_FX.shockwave(p.x, p.y - 25, 280, 0.04, 0.4);
     fxRings.push({ kind: 'nova', x: p.x, y: p.y - 25, r: 16, maxR: 220, life: 0.4, max: 0.4, col: '#57e2ff' });
-    texts.push({ x: p.x, y: p.y - 115, txt: 'ÍMÃ GLOBAL!', life: 1.2, color: '#57e2ff', size: 13 });
+    pushCallout(p.x, p.y - 115, 'ÍMÃ GLOBAL!', 1.2, '#57e2ff', 13);
   } else if (k.kind === 'frenzy_orb') {
     p.frenzyT = Math.max(p.frenzyT, 8);
     SFX.shrine();
     if (typeof GPU_FX !== 'undefined') GPU_FX.zoomPunch(0.035);
     burst(p.x, p.y - 40, '#ff6438', 24, 240, 'spark');
-    texts.push({ x: p.x, y: p.y - 115, txt: 'MODO FRENESI!', life: 1.2, color: '#ff8a3d', size: 13 });
+    pushCallout(p.x, p.y - 115, 'MODO FRENESI!', 1.2, '#ff8a3d', 13);
   } else if (k.kind === 'ice_bomb') {
     SFX.freezeBomb();
     shake = Math.max(shake, 5);
@@ -848,10 +1032,10 @@ function collect(k) {
     for (const e of enemies) {
       if (!e.dead && e.spawn <= 0 && Math.hypot(e.x - p.x, e.y - p.y) < 420) {
         e.freezeT = 3.8; e.slow = 4.5;
-        damageEnemy(e, 3 + stats.dmg, p.x, p.y, 120, { color: '#9beeff', noFreeze: true, silent: true });
+        damageEnemy(e, 3 + stats.dmg, p.x, p.y, 120, { color: '#9beeff', noFreeze: true, silent: true, source: 'ice_bomb' });
       }
     }
-    texts.push({ x: p.x, y: p.y - 115, txt: 'BOMBA GLACIAL!', life: 1.2, color: '#9beeff', size: 13 });
+    pushCallout(p.x, p.y - 115, 'BOMBA GLACIAL!', 1.2, '#9beeff', 13);
   } else if (k.kind === 'chest') {
     p.hp = stats.maxHp;
     p.pendingLevels += 1;
@@ -861,7 +1045,7 @@ function collect(k) {
     for (let i = 0; i < 12; i++) dropItem('coin', p.x, p.y - 10);
     for (let i = 0; i < 2; i++) dropItem('ruby', p.x, p.y - 10);
     burst(p.x, p.y - 40, '#ffd23f', 40, 320, 'diamond');
-    texts.push({ x: p.x, y: p.y - 120, txt: 'TESOURO!', life: 1.5, color: '#ffd23f', size: 16 });
+    pushCallout(p.x, p.y - 120, 'TESOURO!', 1.5, '#ffd23f', 16);
   }
 }
 
@@ -869,6 +1053,34 @@ function hurtPlayer(dmg, fx, fy, sourceName) {
   const p = player;
   if (p.inv > 0 || p.ult || state !== 'play') return;
   if (sourceName) lastDamageSource = sourceName;
+  if (p.char && p.char.id === 'manguinha' && sourceName && /explos|meteoro|volátil|bomber/i.test(sourceName)) {
+    dmg = Math.max(1, Math.floor(dmg * 0.5));
+  }
+  if (p.thornsT > 0) {
+    const thornsDmg = Math.max(2, dmg * 2 + stats.dmg);
+    fxRings.push({ kind: 'nova', x: p.x, y: p.y - 24, r: 14, maxR: 110, life: 0.26, max: 0.26, col: '#7aff61' });
+    const tHit = new Set();
+    const tCand = typeof enemyGrid !== 'undefined' ? enemyGrid.query(p.x, p.y, 160, _combatGridBuf).slice() : enemies;
+    for (let i = 0; i < tCand.length; i++) {
+      const e = tCand[i];
+      if (!e || e.dead || tHit.has(e)) continue;
+      if (Math.hypot(e.x - p.x, e.y - p.y) < 110 + e.r || (fx !== undefined && Math.hypot(e.x - fx, e.y - fy) < 95 + e.r)) {
+        tHit.add(e);
+        damageEnemy(e, thornsDmg, p.x, p.y, 380, { color: '#7aff61', noFreeze: true, silent: true, source: 'thorns' });
+      }
+    }
+    if (fx !== undefined && fy !== undefined && typeof enemyGrid !== 'undefined') {
+      const fxCand = enemyGrid.query(fx, fy, 145, _combatGridBuf).slice();
+      for (let i = 0; i < fxCand.length; i++) {
+        const e = fxCand[i];
+        if (!e || e.dead || tHit.has(e)) continue;
+        if (Math.hypot(e.x - fx, e.y - fy) < 95 + e.r) {
+          tHit.add(e);
+          damageEnemy(e, thornsDmg, p.x, p.y, 380, { color: '#7aff61', noFreeze: true, silent: true, source: 'thorns' });
+        }
+      }
+    }
+  }
   if (p.shields > 0) {
     p.shields--;
     p.inv = 0.75;
@@ -878,22 +1090,15 @@ function hurtPlayer(dmg, fx, fy, sourceName) {
     if (typeof GPU_FX !== 'undefined') GPU_FX.shockwave(p.x, p.y - 28, 220, 0.036, 0.34);
     fxRings.push({ kind: 'nova', x: p.x, y: p.y - 28, r: 16, maxR: 135, life: 0.3, max: 0.3, col: '#4fe3ff' });
     burst(p.x, p.y - 36, '#7fe8ff', 20, 260, 'spark');
-    for (const e of enemies) {
-      if (!e.dead && Math.hypot(e.x - p.x, e.y - p.y) < 135 + e.r) {
-        damageEnemy(e, 2 + (stats.aegis || 0) * 2, p.x, p.y, 480, { color: '#4fe3ff', noFreeze: true, silent: true });
+    const sCand = typeof enemyGrid !== 'undefined' ? enemyGrid.query(p.x, p.y, 185, _combatGridBuf).slice() : enemies;
+    for (let i = 0; i < sCand.length; i++) {
+      const e = sCand[i];
+      if (e && !e.dead && Math.hypot(e.x - p.x, e.y - p.y) < 135 + e.r) {
+        damageEnemy(e, 2 + (stats.aegis || 0) * 2, p.x, p.y, 480, { color: '#4fe3ff', noFreeze: true, silent: true, source: 'shield' });
       }
     }
-    texts.push({ x: p.x, y: p.y - 115, txt: 'BLOQUEADO!', life: 0.9, color: '#7fe8ff', size: 13 });
+    pushCallout(p.x, p.y - 115, 'BLOQUEADO!', 0.9, '#7fe8ff', 13);
     return;
-  }
-  if (p.thornsT > 0) {
-    const thornsDmg = Math.max(2, dmg * 2 + stats.dmg);
-    fxRings.push({ kind: 'nova', x: p.x, y: p.y - 24, r: 14, maxR: 110, life: 0.26, max: 0.26, col: '#7aff61' });
-    for (const e of enemies) {
-      if (!e.dead && (Math.hypot(e.x - p.x, e.y - p.y) < 110 + e.r || (fx !== undefined && Math.hypot(e.x - fx, e.y - fy) < 95 + e.r))) {
-        damageEnemy(e, thornsDmg, p.x, p.y, 380, { color: '#7aff61', noFreeze: true, silent: true });
-      }
-    }
   }
   if (p.ironskinT > 0) {
     if (dmg > 1) dmg = Math.max(1, Math.floor(dmg * 0.5));
@@ -901,7 +1106,7 @@ function hurtPlayer(dmg, fx, fy, sourceName) {
       p.inv = 0.65;
       SFX.reflect();
       burst(p.x, p.y - 34, '#ffea60', 12, 180, 'spark');
-      texts.push({ x: p.x, y: p.y - 110, txt: 'PELE DE FERRO!', life: 0.8, color: '#ffea60', size: 11 });
+      pushCallout(p.x, p.y - 110, 'PELE DE FERRO!', 0.8, '#ffea60', 11);
       return;
     }
   }
@@ -923,7 +1128,7 @@ function hurtPlayer(dmg, fx, fy, sourceName) {
   const a = Math.atan2(p.y - fy, p.x - fx);
   p.x += Math.cos(a) * 28; p.y += Math.sin(a) * 28;
   collideStatic(p, 14);
-  texts.push({ x: p.x, y: p.y - 110, txt: '-' + dmg, life: 0.9, color: '#ff5d5d', size: 16 });
+  pushCallout(p.x, p.y - 110, '-' + dmg, 0.9, '#ff5d5d', 16);
   if (p.hp <= 0) {
     if (stats.revivesLeft > 0) {
       stats.revivesLeft--;
@@ -935,10 +1140,14 @@ function hurtPlayer(dmg, fx, fy, sourceName) {
         GPU_FX.flash(1, 0.85, 0.35, 0.25);
       }
       fxRings.push({ kind: 'nova', x: p.x, y: p.y - 24, r: 20, maxR: 260, life: 0.5, max: 0.5, col: '#ffd23f' });
-      for (const e of enemies) {
-        if (!e.dead && Math.hypot(e.x - p.x, e.y - p.y) < 260) damageEnemy(e, 25 + stats.dmg * 4, p.x, p.y, 600, { color: '#ffd23f', noFreeze: true });
+      const rCand = typeof enemyGrid !== 'undefined' ? enemyGrid.query(p.x, p.y, 310, _combatGridBuf).slice() : enemies;
+      for (let i = 0; i < rCand.length; i++) {
+        const e = rCand[i];
+        if (e && !e.dead && Math.hypot(e.x - p.x, e.y - p.y) < 260) {
+          damageEnemy(e, 25 + stats.dmg * 4, p.x, p.y, 600, { color: '#ffd23f', noFreeze: true, source: 'revive' });
+        }
       }
-      texts.push({ x: p.x, y: p.y - 125, txt: '✨ SEGUNDA CHANCE!', life: 2.0, color: '#ffd23f', size: 15 });
+      pushCallout(p.x, p.y - 125, '✨ SEGUNDA CHANCE!', 2.0, '#ffd23f', 15);
       return;
     }
     gameOver();
@@ -946,13 +1155,32 @@ function hurtPlayer(dmg, fx, fy, sourceName) {
 }
 
 
+function recordRunBest() {
+  if (score > best) best = score;
+  if (player && player.char && typeof bestByChar === 'object' && bestByChar !== null) {
+    const cid = player.char.id;
+    const rawPrev = bestByChar[cid];
+    const prev = typeof rawPrev === 'number'
+      ? { wave: 0, score: rawPrev }
+      : (rawPrev || { wave: 0, score: 0 });
+    bestByChar[cid] = {
+      wave: Math.max(prev.wave || 0, wave || 0),
+      score: Math.max(prev.score || 0, score || 0),
+    };
+  }
+}
+
 function gameOver() {
   state = 'over';
   time = 0;
   SFX.over();
   if (typeof stopBossMusic === 'function') stopBossMusic(false);
+  if (typeof stopEventMusic === 'function') stopEventMusic(false);
+  if (typeof applyEventMapMutation === 'function') {
+    try { applyEventMapMutation(null); } catch (_) {}
+  }
   music.volume = 0.12;
-  if (score > best) { best = score; localStorage.setItem('gabriel_best2', best); }
+  recordRunBest();
   if (typeof saveProfile === 'function') saveProfile();
 }
 

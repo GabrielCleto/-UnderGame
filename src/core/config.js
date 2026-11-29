@@ -23,20 +23,21 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
 function getCamZoom() {
+  const userZoom = typeof GFX_SETTINGS !== 'undefined' ? (GFX_SETTINGS.zoomScale || 1) : 1;
   if (H <= 450) {
     // Celular em modo paisagem (ex: 844x390, 896x414): afasta a câmera para abrir bem o campo de visão!
-    return clamp(H / 540, 0.65, 0.76);
+    return clamp(H / 540, 0.65, 0.76) * userZoom;
   }
   if (W <= 480) {
     // Celular em modo retrato (ex: 390x844)
-    return clamp(W / 560, 0.70, 0.82);
+    return clamp(W / 560, 0.70, 0.82) * userZoom;
   }
   if (H <= 620) {
     // Telas médias
-    return clamp(H / 740, 0.74, 0.84);
+    return clamp(H / 740, 0.74, 0.84) * userZoom;
   }
-  // Desktop: câmera tática ampla (estilo arena panorâmica)
-  return 0.82;
+  // Desktop: câmera tática dinâmica escalada com a altura da tela e preferência de zoom
+  return clamp(H / 900, 0.78, 1.05) * userZoom;
 }
 
 function resize() {
@@ -54,6 +55,35 @@ const FONT = '"Press Start 2P", monospace';
 const rand = (a, b) => a + Math.random() * (b - a);
 const randi = (a, b) => Math.floor(rand(a, b + 1));
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+// PRNG determinístico (Mulberry32) para runs com seed reproduzível
+let _seedState = (Date.now() >>> 0) || 1;
+function mulberry32(a) {
+  return function () {
+    let t = (a += 0x6D2B79F5);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+let _seededRng = mulberry32(_seedState);
+function setRunSeed(str) {
+  let h = 2166136261 >>> 0;
+  const s = String(str || '');
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  _seedState = (h >>> 0) || 1;
+  _seededRng = mulberry32(_seedState);
+  return _seedState;
+}
+function seededRand(a, b) {
+  const r = _seededRng();
+  if (a === undefined) return r;
+  if (b === undefined) return r * a;
+  return a + r * (b - a);
+}
 
 
 // =====================================================================

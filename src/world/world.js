@@ -5,19 +5,71 @@ const TS = 48;
 const COLS = 50, ROWS = 38;
 const WORLD = { w: COLS * TS, h: ROWS * TS };
 const ground = document.createElement('canvas');
-let trees = [], rocks = [], ponds = [], props = [];
+let trees = [], solidTrees = [], rocks = [], ponds = [], props = [];
+const _expGridBuf = [];
 
 function blocked(x, y, r) {
   if (x < 60 || y < 80 || x > WORLD.w - 60 || y > WORLD.h - 40) return true;
-  for (const t of trees) if (Math.hypot(x - t.x, y - t.y) < r + t.r + 10) return true;
-  for (const t of rocks) if (Math.hypot(x - t.x, y - t.y) < r + t.r + 6) return true;
-  for (const t of props) if (Math.hypot(x - t.x, y - t.y) < r + t.r + 6) return true;
-  for (const p of ponds) if (x > p.x - r && x < p.x + p.w + r && y > p.y - r && y < p.y + p.h + r) return true;
+  for (let i = 0; i < solidTrees.length; i++) {
+    const t = solidTrees[i];
+    if (Math.hypot(x - t.x, y - t.y) < r + t.r + 10) return true;
+  }
+  for (let i = 0; i < rocks.length; i++) {
+    const t = rocks[i];
+    if (Math.hypot(x - t.x, y - t.y) < r + t.r + 6) return true;
+  }
+  for (let i = 0; i < props.length; i++) {
+    const t = props[i];
+    if (t.noCollide || t.dead) continue;
+    if (Math.hypot(x - t.x, y - t.y) < r + t.r + 6) return true;
+  }
+  for (let i = 0; i < ponds.length; i++) {
+    const p = ponds[i];
+    if (x > p.x - r && x < p.x + p.w + r && y > p.y - r && y < p.y + p.h + r) return true;
+  }
   return false;
 }
 
+function bulletBlocked(x, y, r = 4) {
+  if (x < 24 || y < 32 || x > WORLD.w - 24 || y > WORLD.h - 12) return true;
+  for (let i = 0; i < rocks.length; i++) {
+    const o = rocks[i];
+    if (Math.hypot(x - o.x, y - o.y) < r + o.r) return true;
+  }
+  for (let i = 0; i < props.length; i++) {
+    const o = props[i];
+    if (o.solid && !o.dead && Math.hypot(x - o.x, y - o.y) < r + o.r) return true;
+  }
+  return false;
+}
+
+function safeSpawnNear(cx, cy, minR, maxR, r = 20) {
+  const lo = Math.min(minR, maxR);
+  const hi = Math.max(minR, maxR);
+  for (let i = 0; i < 28; i++) {
+    const a = rand(0, Math.PI * 2);
+    const d = rand(lo, hi);
+    const x = clamp(cx + Math.cos(a) * d, 70, WORLD.w - 70);
+    const y = clamp(cy + Math.sin(a) * d, 110, WORLD.h - 50);
+    if (!blocked(x, y, r)) return { x, y };
+  }
+  const centerX = WORLD.w / 2, centerY = WORLD.h / 2;
+  for (let step = 1; step <= 10; step++) {
+    const t = step / 10;
+    const x = clamp(cx + (centerX - cx) * t, 70, WORLD.w - 70);
+    const y = clamp(cy + (centerY - cy) * t, 110, WORLD.h - 50);
+    if (!blocked(x, y, r) && (!player || Math.hypot(x - player.x, y - player.y) > 90)) return { x, y };
+  }
+  for (let i = 0; i < 40; i++) {
+    const x = rand(80, WORLD.w - 80);
+    const y = rand(120, WORLD.h - 60);
+    if (!blocked(x, y, r) && (!player || Math.hypot(x - player.x, y - player.y) > 120)) return { x, y };
+  }
+  return { x: centerX, y: centerY };
+}
+
 function buildWorld() {
-  trees = []; rocks = []; ponds = []; props = [];
+  trees = []; solidTrees = []; rocks = []; ponds = []; props = [];
   ground.width = WORLD.w; ground.height = WORLD.h;
   const g = ground.getContext('2d');
   g.imageSmoothingEnabled = false;
@@ -136,6 +188,7 @@ function buildWorld() {
     if (trees.some(o => dist(o, t) < 120)) continue;
     if (blocked(t.x, t.y, 40)) continue;
     trees.push(t);
+    solidTrees.push(t);
   }
   for (let x = -20; x < WORLD.w + 60; x += 70) {
     trees.push({ x: x + rand(-10, 10), y: 40 + rand(-8, 8), r: 0, v: randi(0, 3), deco: true });
@@ -323,33 +376,38 @@ function triggerExplosion(x, y, radius, dmg, fromPlayer = true) {
   burst(x, y - 10, '#ff6a1a', 26, 340);
   burst(x, y - 10, '#ffe159', 16, 250);
   burst(x, y - 10, '#ffffff', 8, 160);
-  for (const e of enemies) {
+  const nearE = typeof enemyGrid !== 'undefined' ? enemyGrid.query(x, y, radius + 36, _expGridBuf) : enemies;
+  for (let i = 0; i < nearE.length; i++) {
+    const e = nearE[i];
     if (!e.dead && Math.hypot(e.x - x, e.y - y) < radius + e.r) {
-      damageEnemy(e, dmg, x, y, 520, { color: '#ff7b24', noFreeze: true, silent: true });
+      damageEnemy(e, dmg, x, y, 520, { color: '#ff7b24', noFreeze: true, silent: true, source: fromPlayer ? 'explosion' : 'hazard' });
     }
   }
-  for (const b of props) {
-    if (!b.dead && Math.hypot(b.x - x, b.y - y) < radius * 0.85) {
+  for (let i = 0; i < props.length; i++) {
+    const b = props[i];
+    if (!b.dead && !b.solid && (b.kind === 'barrel' || b.kind === 'tnt' || b.kind === 'lucky' || b.kind === 'crystal' || b.kind === 'geode') && b.chainDelay === undefined && Math.hypot(b.x - x, b.y - y) < radius * 0.85) {
       b.chainDelay = 0.12;
     }
   }
-  if (!fromPlayer && player && Math.hypot(player.x - x, (player.y - 20) - y) < radius * 0.72) {
+  if (!fromPlayer && player && Math.hypot(player.x - x, ((player.y - 20) - y) / 0.65) < radius * 0.85) {
     hurtPlayer(1, x, y, 'Explosão / Meteoro');
   }
 }
 
 function collideStatic(e, r) {
-  for (const o of trees) {
-    if (!o.r) continue;
+  for (let i = 0; i < solidTrees.length; i++) {
+    const o = solidTrees[i];
     const dx = e.x - o.x, dy = e.y - o.y, d = Math.hypot(dx, dy), m = r + o.r;
     if (d < m && d > 0) { e.x = o.x + dx / d * m; e.y = o.y + dy / d * m; }
   }
-  for (const o of rocks) {
+  for (let i = 0; i < rocks.length; i++) {
+    const o = rocks[i];
     const dx = e.x - o.x, dy = e.y - o.y, d = Math.hypot(dx, dy), m = r + o.r;
     if (d < m && d > 0) { e.x = o.x + dx / d * m; e.y = o.y + dy / d * m; }
   }
-  for (const o of props) {
-    if (o.noCollide) continue;
+  for (let i = 0; i < props.length; i++) {
+    const o = props[i];
+    if (o.noCollide || o.dead) continue;
     const dx = e.x - o.x, dy = e.y - o.y, d = Math.hypot(dx, dy), m = r + o.r;
     if (d < m && d > 0) { e.x = o.x + dx / d * m; e.y = o.y + dy / d * m; }
   }
