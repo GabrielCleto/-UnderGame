@@ -229,6 +229,9 @@ function loop(now) {
           if (useAutoFire) keys['j'] = Boolean(prevJ);
         }
       }
+    } else if (state === 'chest_open') {
+      if (typeof updateChestRoulette === 'function') updateChestRoulette(realDt);
+      if (typeof handleChestRouletteInput === 'function') handleChestRouletteInput();
     } else if (state === 'levelup') {
       // Atalhos diretos: 1, 2, 3 no teclado ou botões X, Y, B no controle
       if (pressed['1'] || (gpState && gpState.justPressed[2])) chooseUpgrade(0);
@@ -390,6 +393,7 @@ function loop(now) {
     else if (state === 'select_char') drawCharacterSelect();
     else {
       drawHUD();
+      if (state === 'chest_open' && typeof drawChestRoulette === 'function') drawChestRoulette();
       if (state === 'levelup') drawLevelUp();
       if (state === 'shop') drawShop();
       if (state === 'pause') {

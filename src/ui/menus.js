@@ -662,21 +662,26 @@ function drawBestiaryMonsterSprite(key, cx, cy, maxBox) {
   const d = MON[key];
   if (!d) return;
   const img = IMG['m_' + d.img] || IMG[d.img];
-  if (!img || !img.complete) return;
+  if (!img || !img.complete || !(img.naturalWidth || img.width)) return;
   const t = performance.now() / 1000;
   let col = 0, row = 0;
-  if (d.single) {
-    col = 0; row = 0;
-  } else if (['chaos_imp', 'void_spider', 'boss_void_overlord', 'boss_magma_colossus'].includes(key)) {
-    col = Math.floor(t * 6) % 4;
-  } else if (['twilight_lich', 'aether_slider', 'carminite_ghast'].includes(key)) {
-    col = Math.floor(t * 8) % 4;
-  } else {
-    col = Math.floor(t * (key === 'bat' || key === 'bee' ? 10 : 6)) % 3;
+  const isSingle = Boolean(d.single);
+  if (!isSingle) {
+    if (['chaos_imp', 'void_spider', 'boss_void_overlord', 'boss_magma_colossus'].includes(key)) {
+      col = Math.floor(t * 6) % 4;
+    } else if (['twilight_lich', 'aether_slider', 'carminite_ghast'].includes(key)) {
+      col = Math.floor(t * 8) % 4;
+    } else {
+      col = Math.floor(t * (key === 'bat' || key === 'bee' ? 10 : 6)) % 3;
+    }
   }
-  const fitScale = Math.min((maxBox * 0.82) / d.fw, (maxBox * 0.82) / d.fh);
-  const dw = Math.round(d.fw * fitScale);
-  const dh = Math.round(d.fh * fitScale);
+  const sw = isSingle ? (img.naturalWidth || img.width || d.fw) : d.fw;
+  const sh = isSingle ? (img.naturalHeight || img.height || d.fh) : d.fh;
+  const sx = isSingle ? 0 : col * d.fw;
+  const sy = isSingle ? 0 : row * d.fh;
+  const fitScale = Math.min((maxBox * 0.82) / Math.max(1, sw), (maxBox * 0.82) / Math.max(1, sh));
+  const dw = Math.round(sw * fitScale);
+  const dh = Math.round(sh * fitScale);
   const bob = d.fly ? Math.sin(t * 3.5) * 5 : 0;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
@@ -684,7 +689,7 @@ function drawBestiaryMonsterSprite(key, cx, cy, maxBox) {
   ctx.beginPath();
   ctx.ellipse(cx, cy + dh * 0.42, dw * 0.38, Math.max(5, dh * 0.1), 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.drawImage(img, col * d.fw, row * d.fh, d.fw, d.fh, Math.round(cx - dw / 2), Math.round(cy - dh / 2 + bob), dw, dh);
+  ctx.drawImage(img, sx, sy, sw, sh, Math.round(cx - dw / 2), Math.round(cy - dh / 2 + bob), dw, dh);
   ctx.restore();
 }
 
@@ -1305,7 +1310,8 @@ function drawRunSummaryScroll(scrollX, scrollY, scrollW, scrollH, s, isVictory) 
       dmgEntries.forEach(([srcName, val], idx) => {
         const by = startY + Math.round((24 + idx * 38) * s);
         const pct = Math.round((val / totalDps) * 100);
-        inkTxt((idx + 1) + '. ' + srcName.toUpperCase(), rightX, by, Math.round(6.8 * s), MED.parchInk, 'left');
+        const label = (typeof getDpsSourceName === 'function' ? getDpsSourceName(srcName) : srcName).toUpperCase();
+        inkTxt((idx + 1) + '. ' + label, rightX, by, Math.round(6.8 * s), MED.parchInk, 'left');
         inkTxt(Math.round(val).toLocaleString('pt-BR') + ' (' + pct + '%)', rightX + rightW, by, Math.round(6.8 * s), '#8c2d08', 'right');
         medBar(rightX, by + Math.round(5 * s), rightW, Math.max(5, Math.round(7 * s)), val, topVal, { col: idx === 0 ? '#d97706' : '#9e3b24', back: '#c8b282' });
       });
@@ -1323,7 +1329,10 @@ function drawRunSummaryScroll(scrollX, scrollY, scrollW, scrollH, s, isVictory) 
       .slice(0, 4);
     const topY = startY + rows.length * rowGap + Math.round(6 * s);
     const dpsSummary = dmgEntries.length
-      ? dmgEntries.map(([k, v]) => `${k.slice(0, 8)}:${Math.round(v)}`).join(' • ')
+      ? dmgEntries.map(([k, v]) => {
+        const label = typeof getDpsSourceName === 'function' ? getDpsSourceName(k) : k;
+        return `${label.slice(0, 10)}:${Math.round(v)}`;
+      }).join(' • ')
       : ('Dano Total: ' + totalDamageDealt);
     inkTxt('TOP DPS: ' + dpsSummary, scrollX + scrollW / 2, topY, Math.round(6 * s), '#8c2d08');
   }

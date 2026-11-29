@@ -29,6 +29,8 @@ const UPGRADES = [
   { id: 'bloodOrb', name: 'Orbe de Sangue', icon: 'mod_blood_orb', max: 3, desc: l => 'Blood Magic: +20% dano com vida baixa e cura 1 HP a cada 12 abates de combo', apply: s => { s.bloodOrb = (s.bloodOrb || 0) + 1; SFX.bloodRite(); } },
   { id: 'infPower', name: 'Joia do Poder', icon: 'mod_gem_power', max: 3, desc: l => 'Joia do Infinito: +25% dano total e críticos explodem em dano cósmico', apply: s => { s.infPower = (s.infPower || 0) + 1; SFX.bloodRite(); } },
   { id: 'infTime', name: 'Joia do Tempo', icon: 'mod_gem_time', max: 3, desc: l => 'Joia do Infinito: ataques +8% velozes e desacelera projéteis inimigos próximos', apply: s => { s.infTime = (s.infTime || 0) + 1; s.atkRate *= 1.08; s.dashCd = Math.max(0.50, s.dashCd * 0.92); SFX.bloodRite(); } },
+  { id: 'bouncer', name: 'Runa Ricochete', icon: 'I_Bouncer', max: 4, awakens: true, desc: l => l === 3 ? '★ DESPERTAR: Ricochete Caótico (5 runas + ondas de choque nas bordas)!' : (l === 0 ? 'Dispara runa perfurante que rebate nas bordas da tela' : '+1 runa ricochete e mais duração'), apply: s => (s.bouncer = (s.bouncer || 0) + 1) },
+  { id: 'cross_blades', name: 'Lâminas Cardeais', icon: 'I_CrossBlades', max: 4, awakens: true, desc: l => l === 3 ? '★ DESPERTAR: Estrela Cardeal (dispara nas 8 direções com +60% alcance)!' : (l === 0 ? 'Lança 4 lâminas diagonais perfurantes periodicamente' : 'Dispara mais rápido e aumenta o dano em área'), apply: s => (s.cross_blades = (s.cross_blades || 0) + 1) },
 ];
 
 // =====================================================================
@@ -78,6 +80,7 @@ const SHOP_ITEMS = [
   { id: 'medal', name: 'Medalha Honra', icon: 'Ac_Medal01', baseCost: 42, stepCost: 28, maxBuys: 4, get cost() { return getShopCost(this); }, desc: 'Aumenta permanentemente o dano principal e de giro em +1', buy: (s, p) => { s.dmg += 1; s.dashDmg += 1; SFX.level(); } },
   { id: 'blood_pact', name: 'Pacto de Sangue', icon: 'mod_blood_orb', baseCost: 16, stepCost: 14, maxBuys: 3, get cost() { return getShopCost(this); }, desc: 'Blood Magic: sacrifica 1 coração (exige >1♥) por +1 Dano permanente e 100% Fúria', buy: (s, p) => { if (p.hp <= 2) return; p.hp -= 2; s.dmg += 1; p.ultMeter = 100; SFX.bloodRite(); texts.push({ x: p.x, y: p.y - 95, txt: '🩸 PACTO DE SANGUE!', life: 1.5, maxLife: 1.5, color: '#ff385c', size: 13 }); } },
   { id: 'gauntlet', name: 'Manopla do Infinito', icon: 'mod_gauntlet', baseCost: 55, stepCost: 35, maxBuys: 1, get cost() { return getShopCost(this); }, desc: 'Estalo Cósmico: +2 Dano, +10% Crítico e pulveriza metade dos inimigos ao iniciar onda', buy: (s, p) => { s.dmg += 2; s.crit += 0.10; s.hasGauntlet = true; s.gauntletSnap = true; SFX.bloodRite(); texts.push({ x: p.x, y: p.y - 105, txt: '⚡ ESTALO DO INFINITO!', life: 1.8, maxLife: 1.8, color: '#ffd23f', size: 14 }); } },
+  { id: 'curse', name: 'Ídolo Amaldiçoado', icon: 'I_CurseIdol', baseCost: 22, stepCost: 16, maxBuys: 3, get cost() { return getShopCost(this); }, desc: 'Risco & Glória: +18% inimigos/+8% vel. por carga, mas concede +35% XP e +35% Ouro!', buy: (s, p) => { s.curse = (s.curse || 0) + 1; s.xpMul = (s.xpMul || 1) + 0.35; s.coinMul = (s.coinMul || 1) + 0.35; SFX.bloodRite(); texts.push({ x: p.x, y: p.y - 98, txt: '💀 MALDIÇÃO Nv ' + s.curse + ' (+XP/+OURO)', life: 1.7, maxLife: 1.7, color: '#d66fff', size: 13 }); } },
 ];
 let shopSel = 0;
 

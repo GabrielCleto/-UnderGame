@@ -1,8 +1,10 @@
 let lastHitStopT = 0;
+let _nextEnemyId = 1;
 const _combatGridBuf = [];
 
 function resetCombatGlobals() {
   lastHitStopT = 0;
+  _nextEnemyId = 1;
   try { runDamageBySource = {}; } catch (_) {}
   try { runEssencesGained = 0; } catch (_) {}
 }
@@ -90,10 +92,11 @@ function spawnEnemy(kind, at, opts = {}) {
   const diff = DIFFICULTY_MODES[difficultyIdx] || DIFFICULTY_MODES[0];
   const hpScale = (1.05 + Math.max(0, wave - 1) * 0.32 + Math.pow(Math.max(0, wave - 2), 1.52) * 0.15) * diff.hpMul;
   const hp = Math.max(2, Math.round(d.hp * hpMul * (isBossType(type) ? diff.hpMul : hpScale)));
-  const spdScale = Math.min(1.65, (1.05 + Math.min(wave, 24) * 0.022) * diff.spdMul * (extra.mini ? 1.25 : 1) * (waveEvent === 'swarm' ? 1.15 : 1) * (waveEvent === 'bloodmoon' ? 1.18 : 1) * (waveEvent === 'mega_horde' ? 1.20 : 1));
+  const spdScale = Math.min(1.65, (1.05 + Math.min(wave, 24) * 0.022) * diff.spdMul * (extra.mini ? 1.25 : 1) * (waveEvent === 'swarm' ? 1.15 : 1) * (waveEvent === 'bloodmoon' ? 1.18 : 1) * (waveEvent === 'mega_horde' ? 1.20 : 1) * (1 + 0.08 * ((typeof stats !== 'undefined' && stats && stats.curse) || 0)));
   const scaledDmg = d.dmg + (wave >= 5 ? 1 : 0) + (wave >= 10 && (elite || isBossType(type)) ? 1 : 0) + (wave >= 16 ? 1 : 0) + (waveEvent === 'bloodmoon' ? 1 : 0);
 
   const e = {
+    id: _nextEnemyId++,
     type, x: pos.x, y: pos.y, vx: 0, vy: 0, kx: 0, ky: 0, hp, maxHp: hp,
     r: d.r * scaleMul, scale: d.scale * scaleMul, speed: d.speed * spdScale,
     dmg: scaledDmg, xp: Math.ceil(d.xp * (elite ? 2.4 : 1) * (waveEvent === 'swarm' ? 1.25 : 1) * (waveEvent === 'bloodmoon' ? 1.8 : 1) * (waveEvent === 'mega_horde' ? 2.2 : 1)),
@@ -147,6 +150,7 @@ const SYNERGIES = [
   { id: 'gravity_crush',   name: 'COLAPSO GRAVITACIONAL',col: '#ffd23f', icon: 'S_Earth01',  parts: ['earth', 'critNova'],req: () => stats.earth >= 3 && stats.critNova >= 2,desc: 'Tremores puxam a horda e detonam Críticos!' },
   { id: 'thermal_shock',   name: 'CHOQUE TÉRMICO',       col: '#c844ff', icon: 'S_Fire02',   parts: ['fire', 'ice'],      req: () => stats.fire >= 5 && stats.ice >= 4,      desc: 'Bolas de Fogo causam dano bônus e desaceleram inimigos!' },
   { id: 'thunder_freeze',  name: 'RAIO GLACIAL',         col: '#7ef4ff', icon: 'S_Light02',  parts: ['bolt', 'infTime'],  req: () => stats.bolt >= 5 && stats.infTime >= 1,  desc: 'Raios em Cadeia congelam inimigos atingidos!' },
+  { id: 'runic_storm',     name: 'Tempestade Rúnica',    col: '#ff9e44', icon: 'I_Bouncer',  parts: ['bouncer', 'cross_blades'], req: () => (stats.bouncer || 0) >= 1 && (stats.cross_blades || 0) >= 1, desc: 'Lâminas Cardeais ricocheteiam 1x nas bordas e Runas soltam estilhaços ao quicar!' },
 ];
 
 function getSynergyHint(upgradeId) {
@@ -549,7 +553,7 @@ function burst(x, y, color, n, spd, kind = 'spark', add = true) {
 // =====================================================================
 function gainXp(n) {
   const p = player;
-  p.xp += n;
+  p.xp += n * ((typeof stats !== 'undefined' && stats && stats.xpMul) || 1);
   while (p.xp >= p.xpNext) {
     p.xp -= p.xpNext;
     p.level++;
@@ -644,7 +648,7 @@ function chooseUpgrade(i) {
   if (!u) return;
   u.apply(stats, player, ups[u.id] || 0);
   ups[u.id] = (ups[u.id] || 0) + 1;
-  if (ups[u.id] === u.max && ['wave', 'fire', 'bolt', 'axe', 'ice', 'phantom'].includes(u.id)) {
+  if (ups[u.id] === u.max && (u.awakens || ['wave', 'fire', 'bolt', 'axe', 'ice', 'phantom', 'bouncer', 'cross_blades'].includes(u.id))) {
     banner = { txt: '★ FORMA DESPERTA!', sub: u.name.toUpperCase() + ' ATINGIU O NÍVEL MÁXIMO!', life: 2.2, max: 2.2, small: true };
     SFX.shrine();
   }
@@ -940,6 +944,7 @@ function hitBarrel(b) {
         dropItem('chest', b.x, b.y);
         pushCallout(b.x, b.y - 45, '🎲 LUCKY: EMBOSCADA + BAÚ!', 1.6, '#ff8a3d', 12);
       }
+      if (player && player.hp < stats.maxHp * 0.8 && Math.random() < 0.25) dropItem('feast', b.x, b.y);
       score += 35;
       return;
     }
@@ -980,6 +985,7 @@ function hitBarrel(b) {
     if (r < 0.28) dropItem('potion', b.x, b.y);
     else if (r < 0.44) dropItem('ruby', b.x, b.y);
     else if (r < 0.54) dropItem(pick(['magnet_orb', 'frenzy_orb', 'ice_bomb']), b.x, b.y);
+    if (player && player.hp < stats.maxHp * 0.8 && Math.random() < 0.14) dropItem('feast', b.x, b.y);
     for (let i = 0; i < randi(2, 4); i++) dropItem('coin', b.x, b.y);
     score += 5;
   }
@@ -1036,7 +1042,18 @@ function collect(k) {
       }
     }
     pushCallout(p.x, p.y - 115, 'BOMBA GLACIAL!', 1.2, '#9beeff', 13);
+  } else if (k.kind === 'feast') {
+    const heal = Math.max(2, Math.ceil(stats.maxHp * 0.5));
+    p.hp = Math.min(stats.maxHp, p.hp + heal);
+    p.feastT = Math.max(p.feastT || 0, 4.0);
+    SFX.potion();
+    pushCallout(p.x, p.y - 54, '🍖 BANQUETE! +' + Math.ceil(heal / 2) + '♥', 1.5, '#ffcf5c', 13);
+    burst(p.x, p.y - 30, '#ffcf5c', 20, 220, 'diamond');
   } else if (k.kind === 'chest') {
+    if (typeof openChestRoulette === 'function') {
+      openChestRoulette(k);
+      return;
+    }
     p.hp = stats.maxHp;
     p.pendingLevels += 1;
     p.ultMeter = 100;

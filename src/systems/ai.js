@@ -1,3 +1,45 @@
+const _aiAllyGridBuf = [];
+
+function updateFairyRanged(e, dt, d, ux, uy, dx, cooldown, spd, sprite, color, isFrost) {
+  let sx = ux * e.speed;
+  let sy = uy * e.speed;
+  if (d < 200) {
+    sx = -ux * e.speed * 0.9;
+    sy = -uy * e.speed * 0.9;
+  } else if (d <= 310) {
+    const dir = (e.t % 6 < 3 ? 1 : -1);
+    sx = -uy * e.speed * 0.65 * dir;
+    sy = ux * e.speed * 0.65 * dir;
+  }
+  if ((e.burstLeft || 0) > 0) {
+    e.burstTimer = (e.burstTimer || 0) - dt;
+    if (e.burstTimer <= 0) {
+      e.burstTimer = 0.16;
+      e.burstLeft--;
+      const ang = Math.atan2(player.y - 35 - (e.y - e.r * 1.2), dx);
+      ebullets.push({
+        x: e.x, y: e.y - e.r * 1.2,
+        vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+        r: 8, life: 6,
+        dmg: e.dmg || 2,
+        sprite,
+        color,
+        leaveEmber: !isFrost,
+        applySlow: !!isFrost,
+      });
+      beep(isFrost ? 620 : 480, 0.06, 'sine', 0.025, isFrost ? 180 : -140);
+    }
+  } else {
+    e.burstCd = (e.burstCd !== undefined ? e.burstCd : rand(1.2, cooldown)) - dt;
+    if (e.burstCd <= 0 && d < 620) {
+      e.burstCd = cooldown;
+      e.burstLeft = 3;
+      e.burstTimer = 0.05;
+    }
+  }
+  return [sx, sy];
+}
+
 function updateEnemy(e, dt) {
   const p = player;
   e.t += dt;
@@ -27,7 +69,7 @@ function updateEnemy(e, dt) {
   }
   const ux = dx / d, uy = dy / d;
   if (e.type === 'ghost') e.faded = (e.t % 5) > 3.6;
-  const noLunge = e.type === 'flower' || e.type === 'goblin' || e.type === 'sniper' || e.type === 'eyeball' || e.type === 'necromancer' || e.type === 'carminite_ghast' || (e.type === 'ghost' && e.faded);
+  const noLunge = e.type === 'flower' || e.type === 'goblin' || e.type === 'sniper' || e.type === 'eyeball' || e.type === 'necromancer' || e.type === 'carminite_ghast' || e.type === 'healer_fairy' || e.type === 'flame_fairy' || e.type === 'frost_fairy' || e.type === 'fly_skull' || (e.type === 'ghost' && e.faded);
   if (!isBossType(e.type) && !noLunge) {
     if (e.lungeWindup > 0) {
       e.lungeWindup -= dt;
@@ -327,12 +369,103 @@ function updateEnemy(e, dt) {
       aetherSliderAI(e, dt, ux, uy, d);
       sx = e.vx; sy = e.vy;
       break;
+    case 'fly_skull': {
+      e.chargeCd = Math.max(0, (e.chargeCd || 0) - dt);
+      if ((e.chargeWarn || 0) > 0) {
+        e.chargeWarn -= dt;
+        sx = Math.sin(e.t * 48) * 18;
+        sy = Math.cos(e.t * 48) * 18;
+        if (e.chargeWarn <= 0) {
+          e.chargeWarn = 0;
+          e.chargeT = 0.85;
+          e.chargeCd = 3.6;
+          sx = (e.chargeDirX || ux) * e.speed * 2.55;
+          sy = (e.chargeDirY || uy) * e.speed * 2.55;
+          fxRings.push({ kind: 'nova', x: e.x, y: e.y - 10, r: 6, maxR: e.r + 22, life: 0.25, max: 0.25, col: '#ff5252' });
+        }
+      } else if ((e.chargeT || 0) > 0) {
+        e.chargeT = Math.max(0, e.chargeT - dt);
+        sx = (e.chargeDirX || ux) * e.speed * 2.55;
+        sy = (e.chargeDirY || uy) * e.speed * 2.55;
+      } else if (d < 340 && e.chargeCd <= 0) {
+        e.chargeWarn = 0.40;
+        e.chargeDirX = dx / (d || 1);
+        e.chargeDirY = dy / (d || 1);
+        sx = 0; sy = 0;
+        fxRings.push({ kind: 'nova', x: e.x, y: e.y - 10, r: 4, maxR: e.r + 16, life: 0.35, max: 0.35, col: '#ffaa44' });
+      }
+      break;
+    }
+    case 'crow': {
+      e.aiT = (e.aiT || 0) + dt;
+      const ang = Math.atan2(dy, dx);
+      const idSeed = e.id !== undefined ? e.id : (e._seedId || (e._seedId = Math.random() * 6.28));
+      const flyAng = ang + Math.sin(e.aiT * 4 + idSeed) * 0.65;
+      sx = Math.cos(flyAng) * e.speed;
+      sy = Math.sin(flyAng) * e.speed;
+      break;
+    }
+    case 'healer_fairy': {
+      if (e.healCd === undefined) e.healCd = 2.4;
+      if (enemies.length <= 1) {
+        sx = ux * e.speed * 0.72;
+        sy = uy * e.speed * 0.72;
+        e.healWarn = 0;
+      } else {
+        if (d < 180) { sx = -ux * e.speed * 0.9; sy = -uy * e.speed * 0.9; }
+        else if (d <= 260) {
+          const dir = (e.t % 6 < 3 ? 1 : -1);
+          sx = -uy * e.speed * 0.45 * dir;
+          sy = ux * e.speed * 0.45 * dir;
+        }
+        if ((e.healWarn || 0) > 0) {
+          e.healWarn -= dt;
+          sx *= 0.25; sy *= 0.25;
+          if (e.healWarn <= 0) {
+            e.healWarn = 0;
+            e.healCd = 3.2;
+            fxRings.push({ kind: 'nova', x: e.x, y: e.y - 10, r: 10, maxR: 190, life: 0.35, max: 0.35, col: '#4bffa5' });
+            const allies = typeof enemyGrid !== 'undefined' ? enemyGrid.query(e.x, e.y, 190, _aiAllyGridBuf) : enemies;
+            for (let ai = 0; ai < allies.length; ai++) {
+              const o = allies[ai];
+              if (!o || o.dead || o.boss || isBossType(o.type) || o === e) continue;
+              if (Math.hypot(o.x - e.x, o.y - e.y) > 190) continue;
+              const rawAmt = Math.max(3, Math.ceil(o.maxHp * 0.15));
+              const newHp = Math.min(o.maxHp, o.hp + rawAmt);
+              const healAmt = newHp - o.hp;
+              if (healAmt > 0) {
+                o.hp = newHp;
+                burst(o.x, o.y - (o.r || 12), '#4bffa5', 6, 120, 'spark');
+                if (typeof pushCallout === 'function') pushCallout(o.x, o.y - 24, '+' + healAmt, 0.7, '#4bffa5', 10);
+              }
+            }
+          }
+        } else {
+          e.healCd -= dt;
+          if (e.healCd <= 0) {
+            e.healWarn = 0.45;
+            fxRings.push({ kind: 'nova', x: e.x, y: e.y - 10, r: 8, maxR: 48, life: 0.45, max: 0.45, col: '#4bffa5' });
+          }
+        }
+      }
+      break;
+    }
+    case 'flame_fairy': {
+      [sx, sy] = updateFairyRanged(e, dt, d, ux, uy, dx, 2.9, 265, 'i_I_OrbFire', '#ff6a2b', false);
+      break;
+    }
+    case 'frost_fairy': {
+      [sx, sy] = updateFairyRanged(e, dt, d, ux, uy, dx, 3.0, 250, 'i_I_OrbFrost', '#6ee7ff', true);
+      break;
+    }
   }
 
   if (e.lungeWindup > 0) {
     sx *= 0.25; sy *= 0.25;
   }
-  const canSteer = !MON[e.type].fly && !isBossType(e.type) && e.type !== 'flower' && !(e.lungeWindup > 0) && !e.burrowed;
+  const monDef = MON[e.type];
+  const isFly = Boolean((monDef && monDef.fly) || e.fly || e.type === 'fly_skull' || e.type === 'crow' || e.type === 'healer_fairy' || e.type === 'flame_fairy' || e.type === 'frost_fairy');
+  const canSteer = !isFly && !isBossType(e.type) && e.type !== 'flower' && !(e.lungeWindup > 0) && !e.burrowed;
   if (canSteer && e.steerT > 0) {
     e.steerT -= dt;
     const tx = -uy * (e.steerDir || 1);
@@ -373,7 +506,7 @@ function updateEnemy(e, dt) {
       e.x += (ox / od) * push; e.y += (oy / od) * push;
     }
   }
-  if (!MON[e.type].fly && !isBossType(e.type)) {
+  if (!isFly && !isBossType(e.type)) {
     const preColX = e.x, preColY = e.y;
     collideStatic(e, e.r);
     const wasStaticBlocked = Math.hypot(e.x - preColX, e.y - preColY) > 0.05;
@@ -437,6 +570,41 @@ function updateEnemy(e, dt) {
     hurtPlayer(e.dmg, e.x, e.y, mName);
     if (e.eliteTrait && e.eliteTrait.id === 'vampiric') e.hp = Math.min(e.maxHp, e.hp + Math.max(2, Math.ceil(e.maxHp * 0.1)));
     if (e.eliteTrait && e.eliteTrait.id === 'frost') p.slow = Math.max(p.slow || 0, 1.4);
+  }
+  if (!e.dead && !e.boss && !isBossType(e.type) && !e.miniBoss && e.type !== 'flower' && e.type !== 'goblin') {
+    const zoom = typeof getZoom === 'function' ? getZoom() : (typeof getActiveCamZoom === 'function' ? getActiveCamZoom() : ((typeof cam !== 'undefined' && cam && cam.zoom) || 1));
+    const maxDist = (Math.max(W, H) / Math.max(0.5, zoom)) * 1.35;
+    if (Math.hypot(e.x - p.x, e.y - p.y) > maxDist) {
+      e.farT = (e.farT || 0) + dt;
+      if (e.farT > 4.0) {
+        e.farT = 0;
+        let fwdX = 0, fwdY = 0;
+        if (typeof keys !== 'undefined' && keys) {
+          if (keys['d'] || keys['arrowright']) fwdX += 1;
+          if (keys['a'] || keys['arrowleft']) fwdX -= 1;
+          if (keys['s'] || keys['arrowdown']) fwdY += 1;
+          if (keys['w'] || keys['arrowup']) fwdY -= 1;
+        }
+        if (fwdX === 0 && fwdY === 0 && p.moving) {
+          if (p.dir === 'right') fwdX = 1;
+          else if (p.dir === 'left') fwdX = -1;
+          else if (p.dir === 'down') fwdY = 1;
+          else if (p.dir === 'up') fwdY = -1;
+        }
+        const baseAng = (fwdX !== 0 || fwdY !== 0)
+          ? Math.atan2(fwdY, fwdX)
+          : (p.aim !== undefined ? p.aim : rand(0, Math.PI * 2));
+        const ang = baseAng + rand(-0.7, 0.7);
+        const repoDist = rand(380, 460);
+        const tx = clamp(p.x + Math.cos(ang) * repoDist, 70, WORLD.w - 70);
+        const ty = clamp(p.y + Math.sin(ang) * repoDist, 110, WORLD.h - 50);
+        const sp = typeof safeSpawnNear === 'function' ? safeSpawnNear(tx, ty, 0, 48, e.r || 16) : { x: tx, y: ty };
+        e.x = clamp(sp.x, 70, WORLD.w - 70);
+        e.y = clamp(sp.y, 110, WORLD.h - 50);
+      }
+    } else {
+      e.farT = 0;
+    }
   }
 }
 

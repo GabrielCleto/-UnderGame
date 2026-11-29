@@ -800,33 +800,40 @@ function renderPixiWorld() {
       const bob = k.kind === 'chest' ? 0 : Math.sin(k.t * 5 + k.x) * 2.5;
       const py = k.y - sz * 0.5 - k.z + bob;
 
-      if (k.kind === 'chest' || k.kind === 'magnet_orb' || k.kind === 'frenzy_orb' || k.kind === 'ice_bomb' || k.kind === 'star' || k.kind === 'ruby') {
+      if (k.kind === 'chest' || k.kind === 'magnet_orb' || k.kind === 'frenzy_orb' || k.kind === 'ice_bomb' || k.kind === 'star' || k.kind === 'ruby' || k.kind === 'feast') {
         const gcol = k.kind === 'chest' ? 0xffd23c
-          : k.kind === 'magnet_orb' ? 0x50e1ff
+          : k.kind === 'magnet_orb' ? 0xa86bff
+          : k.kind === 'feast' ? 0xffb84d
           : k.kind === 'frenzy_orb' ? 0xff6428
           : k.kind === 'star' ? 0xffee55
           : k.kind === 'ruby' ? 0xff3b6e
           : 0x96f0ff;
         const gl = pools.pickupGlows.acquire(glowTex);
-        gl.position.set(k.x, py);
-        const rad = k.kind === 'chest' ? 1.85 : 0.95;
-        gl.scale.set(rad, rad);
-        gl.tint = gcol;
-        gl.alpha = 0.45 + 0.2 * Math.sin(curTime * 7 + i);
+        if (gl) {
+          gl.position.set(k.x, py);
+          const rad = k.kind === 'chest' ? 1.85 : 0.95;
+          gl.scale.set(rad, rad);
+          gl.tint = gcol;
+          gl.alpha = 0.45 + 0.2 * Math.sin(curTime * 7 + i);
+        }
       }
 
       const icKey = k.kind === 'coin' ? 'i_I_GoldCoin' : PICK_ICON[k.kind];
-      const tex = icKey ? getPixiTexture(icKey) : null;
+      const icImg = icKey && typeof IMG !== 'undefined' ? IMG[icKey] : null;
+      const icReady = icImg && (icImg instanceof HTMLCanvasElement ? icImg.width > 0 : (icImg.complete && icImg.naturalWidth > 0));
+      const tex = icReady ? getPixiTexture(icKey) : null;
       if (tex) {
         const spr = pools.pickups.acquire(tex);
-        spr.position.set(k.x, py);
-        if (k.kind === 'coin') {
-          const wScale = Math.max(0.15, Math.abs(Math.cos(k.t * 6 + k.x)));
-          spr.width = sz * wScale;
-          spr.height = sz;
-        } else {
-          spr.width = sz;
-          spr.height = sz;
+        if (spr) {
+          spr.position.set(k.x, py);
+          if (k.kind === 'coin') {
+            const wScale = Math.max(0.15, Math.abs(Math.cos(k.t * 6 + k.x)));
+            spr.width = sz * wScale;
+            spr.height = sz;
+          } else {
+            spr.width = sz;
+            spr.height = sz;
+          }
         }
       }
     }
@@ -1223,7 +1230,7 @@ function renderPixiWorld() {
         pushShadow(e.x, e.y, e.r * 1.05, e.r * 0.4, 0.3);
       }
 
-      const s = e.scale * (e.spawn > 0 ? Math.max(0.05, 1 - e.spawn / 0.7) : 1);
+      const s = (e.scale || d.scale || 1) * (e.spawn > 0 ? Math.max(0.05, 1 - e.spawn / 0.7) : 1);
       let row = e.row, col = 0;
       if (d.single) {
         col = 0; row = 0;
@@ -1247,23 +1254,31 @@ function renderPixiWorld() {
       if (e.type === 'slime') col = e.z > 6 ? 2 : e.z > 1 ? 1 : 0;
       if (e.type === 'flower') { row = e.mode === 'open' ? 1 + (Math.floor(e.t * 10) % 3) : 0; col = Math.floor(e.t * 5) % 3; }
 
-      const imgKey = 'm_' + d.img;
-      const tex = getPixiTexture(imgKey, col * d.fw, row * d.fh, d.fw, d.fh);
+      const mKey = 'm_' + d.img;
+      const rawImg = typeof IMG !== 'undefined' ? (IMG[mKey] || IMG[d.img]) : null;
+      if (!rawImg || (rawImg instanceof HTMLImageElement && (!rawImg.complete || rawImg.naturalWidth === 0))) continue;
+      const imgKey = (typeof IMG !== 'undefined' && IMG[mKey]) ? mKey : d.img;
+      const tex = d.single ? getPixiTexture(imgKey) : getPixiTexture(imgKey, col * d.fw, row * d.fh, d.fw, d.fh);
       if (!tex) continue;
 
       let singleYOff = 0;
       if (d.single) {
-        if (d.fly || e.type === 'bomber') singleYOff = Math.sin(e.t * 4.5) * 5;
-        else if (e.type !== 'hydra_boss') singleYOff = Math.abs(Math.sin(e.t * 8.5)) * 4;
+        if (d.fly) singleYOff = Math.sin((e.t || 0) * 6 + (Number(e.id) || 0)) * 4;
+        else if (e.type === 'bomber') singleYOff = Math.sin((e.t || 0) * 4.5) * 5;
+        else if (e.type !== 'hydra_boss') singleYOff = Math.abs(Math.sin((e.t || 0) * 8.5)) * 4;
       }
 
-      const w = d.fw * s, h = d.fh * s;
+      const fw = d.single ? (d.fw || rawImg.naturalWidth || 32) : d.fw;
+      const fh = d.single ? (d.fh || rawImg.naturalHeight || 32) : d.fh;
+      const w = fw * s, h = fh * s;
       const pLeft = typeof player !== 'undefined' && player && player.x < e.x;
       const flipH = e.type === 'goblin'
         ? (typeof player !== 'undefined' && player && player.x > e.x)
         : ((d.single || e.type === 'chaos_imp' || e.type === 'void_spider' || e.type === 'boss_void_overlord') && pLeft);
 
-      let scX = s, scY = s, rot = 0;
+      let scX = d.single ? (w / Math.max(1, tex.width)) : s;
+      let scY = d.single ? (h / Math.max(1, tex.height)) : s;
+      let rot = 0;
       if (d.single) {
         if (e.type === 'bomber') {
           const pSc = 1 + Math.sin(e.t * 14) * 0.08;
@@ -1283,15 +1298,15 @@ function renderPixiWorld() {
 
       const drawX = e.x;
       const drawY = e.y - (e.z || 0) - singleYOff;
-      const anchorY = 1.0 - 4 / d.fh;
+      const anchorY = 1.0 - 4 / fh;
       const alpha = (e.type === 'ghost' || e.type === 'necro_boss') ? (e.faded ? 0.22 : 0.88) : 1;
 
       // Aura de elite, chefe ou especial
-      const specialAura = e.elite || e.bounty || isBossType(e.type) ||
+      const specialAura = e.elite || e.bounty || isBossType(e.type) || Boolean(d.auraCol) ||
         e.type === 'bomber' || e.type === 'viper' || e.type === 'sniper' ||
         e.type === 'necromancer' || e.type === 'golem' || e.type === 'goblin';
       if (specialAura) {
-        let auraCol = 0xffc83c;
+        let auraCol = d.auraCol ? cssColorToInt(d.auraCol) : 0xffc83c;
         if (e.type === 'leviathan' || e.type === 'viper' || e.type === 'hydra_boss') auraCol = 0x64ff64;
         else if (e.type === 'bomber') auraCol = 0xff4619;
         else if (e.type === 'necromancer' || e.type === 'necro_boss') auraCol = 0xc350ff;
@@ -1299,31 +1314,77 @@ function renderPixiWorld() {
         else if (e.type === 'golem') auraCol = 0xff9b37;
         else if (e.type === 'goblin' || e.bounty) auraCol = 0xffdc28;
         const gl = pools.vfxGlows.acquire(glowTex);
-        gl.position.set(e.x, e.y - h * 0.45);
-        gl.scale.set((w * 1.1) / 56, (h * 1.1) / 56);
-        gl.tint = auraCol;
-        gl.alpha = 0.28 + 0.12 * Math.sin(e.t * 8);
+        if (gl) {
+          gl.position.set(e.x, e.y - h * 0.45 - singleYOff);
+          gl.scale.set((w * 1.1) / 56, (h * 1.1) / 56);
+          gl.tint = auraCol;
+          gl.alpha = 0.28 + 0.12 * Math.sin((e.t || 0) * 8);
+        }
+      }
+
+      // Telegráfico de investida (fly_skull) no layer WebGL
+      if (e.chargeWarn > 0) {
+        const cdx = e.chargeDirX !== undefined ? e.chargeDirX : 1;
+        const cdy = e.chargeDirY !== undefined ? e.chargeDirY : 0;
+        const clen = Math.hypot(cdx, cdy) || 1;
+        const nx = cdx / clen, ny = cdy / clen;
+        const oy = e.y - h * 0.45 - singleYOff;
+        const pulse = 0.55 + 0.4 * Math.sin((e.t || 0) * 30);
+        const cgl = pools.vfxGlows.acquire(glowTex);
+        if (cgl) {
+          cgl.position.set(e.x, oy);
+          cgl.scale.set((w * 1.55) / 56, (h * 1.55) / 56);
+          cgl.tint = 0xff3728;
+          cgl.alpha = 0.52 + 0.35 * Math.sin((e.t || 0) * 28);
+        }
+        slashGraphics.lineStyle(5, 0xff3737, 0.35 * pulse);
+        slashGraphics.moveTo(e.x, oy);
+        slashGraphics.lineTo(e.x + nx * 240, oy + ny * 240);
+        slashGraphics.lineStyle(0);
+      }
+
+      // Telegráfico de cura em área (healer_fairy) no layer WebGL
+      if (e.healWarn > 0) {
+        if (!e._healWarnMax || e.healWarn > e._healWarnMax) e._healWarnMax = e.healWarn;
+        const prog = clamp(1 - e.healWarn / Math.max(0.05, e._healWarnMax), 0, 1);
+        const healR = 16 + prog * (190 - 16);
+        slashGraphics.lineStyle(4, 0x4bffa5, 0.6 * (1 - prog * 0.2));
+        slashGraphics.drawCircle(e.x, e.y, healR);
+        slashGraphics.lineStyle(0);
+        const hgl = pools.vfxGlows.acquire(glowTex);
+        if (hgl) {
+          hgl.position.set(e.x, e.y - h * 0.45 - singleYOff);
+          hgl.scale.set((w * 1.25) / 56, (h * 1.25) / 56);
+          hgl.tint = 0x4bffa5;
+          hgl.alpha = 0.35 + 0.2 * Math.sin((e.t || 0) * 14);
+        }
+      } else if (e._healWarnMax) {
+        e._healWarnMax = 0;
       }
 
       const spr = pools.enemies.acquire(tex);
-      spr.anchor.set(0.5, anchorY);
-      spr.position.set(drawX, drawY);
-      spr.scale.set(flipH ? -scX : scX, scY);
-      spr.rotation = rot;
-      spr.alpha = alpha;
-      spr.zIndex = e.y;
-      spr.tint = e.freezeT > 0 ? 0x88e8ff : (e.poisonT > 0 ? 0x7dff7a : (e.slow > 0 ? 0xaad8ff : 0xffffff));
+      if (spr) {
+        spr.anchor.set(0.5, anchorY);
+        spr.position.set(drawX, drawY);
+        spr.scale.set(flipH ? -scX : scX, scY);
+        spr.rotation = rot;
+        spr.alpha = alpha;
+        spr.zIndex = e.y;
+        spr.tint = e.freezeT > 0 ? 0x88e8ff : (e.poisonT > 0 ? 0x7dff7a : (e.slow > 0 ? 0xaad8ff : 0xffffff));
+      }
 
       if (e.hurt > 0) {
-        const wTex = getPixiTexture('w_' + imgKey, col * d.fw, row * d.fh, d.fw, d.fh);
+        const wTex = d.single ? getPixiTexture('w_' + imgKey) : getPixiTexture('w_' + imgKey, col * d.fw, row * d.fh, d.fw, d.fh);
         if (wTex) {
           const fspr = pools.enemyFlash.acquire(wTex);
-          fspr.anchor.set(0.5, anchorY);
-          fspr.position.set(drawX, drawY);
-          fspr.scale.set(flipH ? -scX : scX, scY);
-          fspr.rotation = rot;
-          fspr.alpha = alpha * Math.min(1, e.hurt / 0.1);
-          fspr.zIndex = e.y + 0.05;
+          if (fspr) {
+            fspr.anchor.set(0.5, anchorY);
+            fspr.position.set(drawX, drawY);
+            fspr.scale.set(flipH ? -scX : scX, scY);
+            fspr.rotation = rot;
+            fspr.alpha = alpha * Math.min(1, e.hurt / 0.1);
+            fspr.zIndex = e.y + 0.05;
+          }
         }
       }
 
@@ -1483,12 +1544,53 @@ function renderPixiWorld() {
           spr.width = 36; spr.height = 36;
         }
       } else if (s.kind === 'dagger') {
-        const dgTex = getPixiTexture('i_S_Dagger03');
+        const dgImg = typeof IMG !== 'undefined' ? IMG.i_S_Dagger03 : null;
+        const dgTex = (dgImg && dgImg.complete && dgImg.naturalWidth > 0) ? getPixiTexture('i_S_Dagger03') : null;
         if (dgTex) {
           const spr = pools.shots.acquire(dgTex);
-          spr.position.set(s.x, s.y);
-          spr.rotation = Math.atan2(s.vy, s.vx);
-          spr.width = 32; spr.height = 32;
+          if (spr) {
+            spr.position.set(s.x, s.y);
+            spr.rotation = Math.atan2(s.vy, s.vx);
+            spr.width = 32; spr.height = 32;
+          }
+        }
+      } else if (s.kind === 'bouncer') {
+        const sz = s.awakened ? 38 : 28;
+        const gl = pools.vfxGlows.acquire(glowTex);
+        if (gl) {
+          gl.position.set(s.x, s.y);
+          gl.scale.set((sz * 1.4) / 58, (sz * 1.4) / 58);
+          gl.tint = s.awakened ? 0xffd23f : 0xff8c2b;
+          gl.alpha = s.awakened ? 0.8 : 0.68;
+        }
+        const bImg = typeof IMG !== 'undefined' ? IMG.i_I_Bouncer : null;
+        const bTex = (bImg && bImg.complete && bImg.naturalWidth > 0) ? getPixiTexture('i_I_Bouncer') : null;
+        if (bTex) {
+          const spr = pools.shots.acquire(bTex);
+          if (spr) {
+            spr.position.set(s.x, s.y);
+            spr.rotation = s.rot !== undefined ? s.rot : (curTime * 12);
+            spr.width = sz; spr.height = sz;
+          }
+        }
+      } else if (s.kind === 'cross_blade') {
+        const sz = s.awakened ? 40 : 28;
+        const gl = pools.vfxGlows.acquire(glowTex);
+        if (gl) {
+          gl.position.set(s.x, s.y);
+          gl.scale.set((sz * 1.45) / 58, (sz * 1.45) / 58);
+          gl.tint = s.awakened ? 0xffd23f : 0x6ee7ff;
+          gl.alpha = s.awakened ? 0.82 : 0.7;
+        }
+        const cbImg = typeof IMG !== 'undefined' ? IMG.i_I_CrossBlades : null;
+        const cbTex = (cbImg && cbImg.complete && cbImg.naturalWidth > 0) ? getPixiTexture('i_I_CrossBlades') : null;
+        if (cbTex) {
+          const spr = pools.shots.acquire(cbTex);
+          if (spr) {
+            spr.position.set(s.x, s.y);
+            spr.rotation = s.rot !== undefined ? s.rot : (Math.atan2(s.vy || 0, s.vx || 1) + Math.PI * 0.25);
+            spr.width = sz; spr.height = sz;
+          }
         }
       } else if (s.kind === 'wave') {
         const a = Math.min(1, s.life * 3);
@@ -1523,18 +1625,40 @@ function renderPixiWorld() {
         : b.color === 'red' ? 0xff3232
         : b.color === 'cyan' ? 0x3cdcff
         : b.color === 'yellow' ? 0xffe042
-        : 0xbe3cff;
+        : b.color === 'purple' ? 0xbe3cff
+        : (b.color ? cssColorToInt(b.color) : 0xbe3cff);
       const gl = pools.vfxGlows.acquire(glowTex);
-      gl.position.set(b.x, b.y);
-      gl.scale.set((b.r * 3.8) / 58, (b.r * 3.8) / 58);
-      gl.tint = bCol;
-      gl.alpha = 0.82;
+      if (gl) {
+        gl.position.set(b.x, b.y);
+        gl.scale.set((b.r * 3.8) / 58, (b.r * 3.8) / 58);
+        gl.tint = bCol;
+        gl.alpha = 0.82;
+      }
 
-      const core = pools.ebullets.acquire(glowTex);
-      core.position.set(b.x, b.y);
-      core.scale.set((b.r * 2.0) / 58, (b.r * 2.0) / 58);
-      core.tint = 0xffffff;
-      core.alpha = 0.95;
+      const bRawImg = b.sprite && typeof IMG !== 'undefined' ? IMG[b.sprite] : null;
+      const bTex = (bRawImg && bRawImg.complete && bRawImg.naturalWidth > 0) ? getPixiTexture(b.sprite) : null;
+      if (bTex) {
+        if (gl) {
+          gl.scale.set((b.r * 3.2) / 58, (b.r * 3.2) / 58);
+          gl.alpha = 0.65;
+        }
+        const spr = pools.ebullets.acquire(bTex);
+        if (spr) {
+          const sz = Math.max(16, (b.r || 7) * 2.8);
+          spr.position.set(b.x, b.y);
+          spr.rotation = b.rot !== undefined ? b.rot : (curTime * 5 + (b.x + b.y) * 0.01);
+          spr.width = sz;
+          spr.height = sz;
+        }
+      } else {
+        const core = pools.ebullets.acquire(glowTex);
+        if (core) {
+          core.position.set(b.x, b.y);
+          core.scale.set((b.r * 2.0) / 58, (b.r * 2.0) / 58);
+          core.tint = 0xffffff;
+          core.alpha = 0.95;
+        }
+      }
     }
   }
 
@@ -1758,9 +1882,59 @@ function drawPixiWorldOverlay2D() {
           ctx.stroke();
         }
 
-        const s = e.scale * (e.spawn > 0 ? Math.max(0.05, 1 - e.spawn / 0.7) : 1);
-        const h = d.fh * s;
-        const dy = e.y - h + 4 * s - (e.z || 0);
+        const s = (e.scale || d.scale || 1) * (e.spawn > 0 ? Math.max(0.05, 1 - e.spawn / 0.7) : 1);
+        const h = (d.fh || 32) * s;
+        let singleYOff = 0;
+        if (d.single) {
+          if (d.fly) singleYOff = Math.sin((e.t || 0) * 6 + (Number(e.id) || 0)) * 4;
+          else if (e.type === 'bomber') singleYOff = Math.sin((e.t || 0) * 4.5) * 5;
+          else if (e.type !== 'hydra_boss') singleYOff = Math.abs(Math.sin((e.t || 0) * 8.5)) * 4;
+        }
+        const dy = e.y - h + 4 * s - (e.z || 0) - singleYOff;
+
+        if (e.chargeWarn > 0) {
+          const cdx = e.chargeDirX !== undefined ? e.chargeDirX : 1;
+          const cdy = e.chargeDirY !== undefined ? e.chargeDirY : 0;
+          const clen = Math.hypot(cdx, cdy) || 1;
+          const nx = cdx / clen, ny = cdy / clen;
+          const oy = e.y - h * 0.45 - singleYOff;
+          const tx = e.x + nx * 240, ty = oy + ny * 240;
+          const ang = Math.atan2(ny, nx);
+          const pulse = 0.55 + 0.4 * Math.sin((e.t || 0) * 30);
+          ctx.save();
+          ctx.strokeStyle = `rgba(255,55,55,${pulse})`;
+          ctx.lineWidth = 3;
+          ctx.setLineDash([10, 6]);
+          ctx.lineDashOffset = -(e.t || 0) * 120;
+          ctx.beginPath();
+          ctx.moveTo(e.x, oy);
+          ctx.lineTo(tx, ty);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          ctx.moveTo(tx, ty);
+          ctx.lineTo(tx + Math.cos(ang + 2.55) * 14, ty + Math.sin(ang + 2.55) * 14);
+          ctx.moveTo(tx, ty);
+          ctx.lineTo(tx + Math.cos(ang - 2.55) * 14, ty + Math.sin(ang - 2.55) * 14);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        if (e.healWarn > 0) {
+          if (!e._healWarnMax || e.healWarn > e._healWarnMax) e._healWarnMax = e.healWarn;
+          const prog = clamp(1 - e.healWarn / Math.max(0.05, e._healWarnMax), 0, 1);
+          const healR = 16 + prog * (190 - 16);
+          ctx.save();
+          ctx.strokeStyle = 'rgba(75,255,165,0.35)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([8, 6]);
+          ctx.beginPath(); ctx.arc(e.x, e.y, 190, 0, Math.PI * 2); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.strokeStyle = `rgba(75,255,165,${0.85 - prog * 0.25})`;
+          ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.arc(e.x, e.y, healR, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        }
 
         if ((e.type === 'bee' && e.mode === 'aim') || (e.type === 'sniper' && e.mode === 'lock')) {
           txt('!', e.x, e.y - h - 10, 12, '#ffeb3b');

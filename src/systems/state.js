@@ -5,6 +5,7 @@ let state = 'loading'; // loading | menu | select_char | play | levelup | shop |
 let player, stats, ups, enemies, ebullets, pshots, particles, pickups, texts, slashes, bolts;
 let shrines = [], hazards = [], fxRings = [], afterimages = [], puddles = [];
 let shake, freeze, wave, waveTimer, toSpawn, spawnTimer, score, coins, kills, banner, time, playTime;
+let waveTotalSpawn = 1;
 let trauma = 0.0;
 function addTrauma(amt) { trauma = Math.min(1.0, trauma + amt); shake = Math.max(shake, amt * 8); }
 let waveEvent = null, meteorTimer = 0, minimapOn = true;
@@ -174,13 +175,15 @@ function reset() {
   const critBonus = (soulUps.crit || 0) * 0.04;
   const magnetBonus = (soulUps.magnet || 0) * 35;
   const goldBonus = 1 + (soulUps.gold || 0) * 0.15;
+  const xpBonus = 1 + (soulUps.xp || 0) * 0.15;
   stats = {
     dmg: +(curChar.dmgMod * mightBonus).toFixed(2), atkRate: 1, speed: 220 * curChar.speedMod, maxHp: curChar.hpMod + vigorBonus, range: 1,
-    furyMul: 1 + furyBonus, coinMul: goldBonus * (diff.coinMul || 1),
+    furyMul: 1 + furyBonus, coinMul: goldBonus * (diff.coinMul || 1), xpMul: xpBonus * (diff.xpMul || 1),
     revivesLeft: (soulUps.revive || 0) > 0 ? 1 : 0,
     dashCd: 0.95, dashDmg: 2, crit: 0.08 + critBonus, magnet: 110 + magnetBonus, wave: 0, fire: 0, bolt: 0, ice: 0,
     earth: 0, phantom: 0, multi: 0, axe: 0, aegis: 0, critNova: 0,
     vortex: 0, venom: 0, berserk: 0, ricochet: 0, armor: 0,
+    bouncer: 0, cross_blades: 0, curse: 0,
     luck: 0, vamp: 0, invTime: 1.0, nukeNext: false
   };
   ups = {};
@@ -193,6 +196,7 @@ function reset() {
     synergies: new Set(), multiKillCnt: 0, multiKillT: 0, lastEssenceKillMilestone: 0, bladeTrail: [], solarBoltT: 0.85,
     level: 1, xp: 0, xpNext: 10, pendingLevels: 0,
     fireAng: 0, boltT: 2, iceT: 0, earthT: 3, phantomT: 1.5, axeT: 1.4, aegisT: 12, vortexT: 3.5,
+    bouncerT: 0, crossBladesT: 0, feastT: 0, formationStage: 0,
     frenzyT: 0, shields: 0, ghostT: 0, stepT: 0, goblinT: 16, prefix: null, ironskinT: 0, thornsT: 0, starTimer: 5.0,
   };
   enemies = []; ebullets = []; pshots = []; particles = []; pickups = []; texts = []; slashes = []; bolts = [];
@@ -200,8 +204,9 @@ function reset() {
   waveEvent = null; meteorTimer = 0;
   cam = { x: player.x, y: player.y, zoom: getCamZoom(), zoomDyn: 1, lookX: 0, lookY: 0 }; shake = 0; freeze = 0; trauma = 0;
   currentBiome = 0; shopVisitedWave = 0; rerollsUsed = 0; bansLeft = 1 + (soulUps.banish || 0); bannedUpgrades = new Set(); totalDamageDealt = 0; maxCombo = 0;
-  wave = 0; waveTimer = 1.0; toSpawn = 0; spawnTimer = 0; boss = null; bossCount = 0;
+  wave = 0; waveTimer = 1.0; toSpawn = 0; waveTotalSpawn = 1; spawnTimer = 0; boss = null; bossCount = 0;
   score = 0; coins = 0; kills = 0; banner = null; time = 0; playTime = 0;
+  if (typeof resetChestRoulette === 'function') resetChestRoulette();
   if (typeof hudGhostHp !== 'undefined') hudGhostHp = player.hp;
   if (typeof hudGhostXp !== 'undefined') hudGhostXp = 0;
   if (typeof hudLastHp !== 'undefined') hudLastHp = -1;

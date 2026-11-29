@@ -29,6 +29,11 @@ const MON = {
   carminite_ghast: { img: 'carminite_ghast', fw: 32, fh: 32, hp: 10, speed: 112, r: 15, dmg: 2, xp: 4, score: 42, scale: 1.55, fly: true },
   twilight_lich: { img: 'twilight_lich', fw: 64, fh: 64, hp: 640, speed: 78, r: 40, dmg: 3, xp: 85, score: 1350, scale: 2.3, fly: true, shadow: true, bossName: 'LICH DO CREPÚSCULO', isBoss: true },
   aether_slider: { img: 'aether_slider', fw: 64, fh: 64, hp: 760, speed: 68, r: 42, dmg: 4, xp: 90, score: 1450, scale: 2.2, shadow: true, bossName: 'COLOSSO RÚNICO (SLIDER)', isBoss: true },
+  fly_skull: { img: 'fly_skull', fw: 32, fh: 32, hp: 16, speed: 132, r: 15, dmg: 2, xp: 9, score: 35, scale: 1.35, fly: true, single: true, auraCol: '#ff4d3b' },
+  crow: { img: 'crow', fw: 32, fh: 32, hp: 11, speed: 148, r: 13, dmg: 1, xp: 6, score: 24, scale: 1.25, fly: true, single: true, auraCol: '#b06cff' },
+  healer_fairy: { img: 'healer_fairy', fw: 32, fh: 32, hp: 26, speed: 78, r: 16, dmg: 1, xp: 16, score: 65, scale: 1.4, fly: true, single: true, auraCol: '#4bffa5' },
+  flame_fairy: { img: 'flame_fairy', fw: 32, fh: 32, hp: 24, speed: 86, r: 15, dmg: 2, xp: 15, score: 58, scale: 1.38, fly: true, single: true, auraCol: '#ff7b29' },
+  frost_fairy: { img: 'frost_fairy', fw: 32, fh: 32, hp: 24, speed: 84, r: 15, dmg: 2, xp: 15, score: 58, scale: 1.38, fly: true, single: true, auraCol: '#6ee7ff' },
 };
 
 const BESTIARY_LORE = {
@@ -194,6 +199,41 @@ const BESTIARY_LORE = {
     desc: 'Desliza em linha reta com força imparável e desencadeia ondas rúnicas ao colidir.',
     lore: 'Bloco monolítico esculpido pelos arquitetos do céu antigo; move-se apenas para esmagar quem ousa profanar o templo.'
   },
+  fly_skull: {
+    name: 'Crânio Flamejante',
+    title: 'Resto Alado da Cripta',
+    desc: 'Voa em investidas rápidas sobre obstáculos com aura escarlate e alto impacto.',
+    lore: 'Crânios de antigos gladiadores reanimados por brasas necromânticas que vagam em busca de calor vital.',
+    tip: 'Dica: Use ataques em arco ou projéteis perfurantes para interceptar sua investida aérea antes do contato.'
+  },
+  crow: {
+    name: 'Corvo Agoureiro',
+    title: 'Mensageiro Sombrio',
+    desc: 'Pássaro veloz de voo rasante que persegue o campeão em pequenos bandos.',
+    lore: 'Nascidos das sombras das árvores mortas, anunciam ondas mais intensas sempre que circulam a arena.',
+    tip: 'Dica: Tem pouca vida; mantenha-se em movimento lateral e elimine o bando com ataques de área.'
+  },
+  healer_fairy: {
+    name: 'Fada Curandeira',
+    title: 'Espírito Restaurador',
+    desc: 'Flutua na retaguarda da horda e restaura a vitalidade de aliados próximos.',
+    lore: 'Fadas corrompidas pelo fluxo da arena que canalizam pólen esmeralda para sustentar exércitos inteiros.',
+    tip: 'Dica: Priorize abatê-la primeiro; se permanecer viva, prolonga o combate contra tanques e golems.'
+  },
+  flame_fairy: {
+    name: 'Fada das Chamas',
+    title: 'Centelha Incandescente',
+    desc: 'Paira a média distância lançando fagulhas ardentes, mais comum na Cidadela de Magma.',
+    lore: 'Fragmentos vivos da forja vulcânica que dançam sobre a lava e incendeiam intrusos desatentos.',
+    tip: 'Dica: Mantenha movimento contínuo em círculos para desviar dos disparos e use gelo para contê-la.'
+  },
+  frost_fairy: {
+    name: 'Fada Glacial',
+    title: 'Sopro do Crepúsculo',
+    desc: 'Flutua disparando estilhaços gélidos, frequente no Crepúsculo Sombrio.',
+    lore: 'Espíritos cristalinos surgidos da névoa fria, capazes de resfriar até as lâminas mais incandescentes.',
+    tip: 'Dica: Reduza a distância rapidamente com Giro Cortante antes que suas rajadas limitem sua rota.'
+  },
 };
 
 const BESTIARY_ORDER = [
@@ -210,14 +250,17 @@ function isBossType(t) {
 }
 
 function wavePool() {
-  if (waveEvent === 'swarm') return pick(['bat', 'slime', 'bee', 'worm', 'viper', 'chaos_imp']);
-  if (waveEvent === 'void_eclipse') return pick(['void_spider', 'chaos_imp', 'ghost', 'eyeball']);
-  if (waveEvent === 'magma_surge') return pick(['chaos_imp', 'bomber', 'snake', 'golem']);
+  if (waveEvent === 'swarm') return pick(['bat', 'slime', 'bee', 'worm', 'viper', 'chaos_imp', 'crow']);
+  if (waveEvent === 'void_eclipse') return pick(['void_spider', 'chaos_imp', 'ghost', 'eyeball', 'fly_skull']);
+  if (waveEvent === 'magma_surge') return pick(['chaos_imp', 'bomber', 'snake', 'golem', 'flame_fairy']);
+  const isMagma = (typeof currentBiome !== 'undefined' && currentBiome === 1);
+  const isTwilight = (typeof currentBiome !== 'undefined' && currentBiome === 3);
   const p = [['slime', 5], ['worm', 3]];
-  if (wave >= 2) p.push(['bat', 3], ['snake', 2], ['chaos_imp', 2]);
-  if (wave >= 3) p.push(['bee', 2], ['bomber', 2], ['void_spider', 3]);
+  if (wave >= 2) p.push(['bat', 3], ['snake', 2], ['chaos_imp', 2], ['crow', 2]);
+  if (wave >= 3) p.push(['bee', 2], ['bomber', 2], ['void_spider', 3], ['fly_skull', 2]);
   if (wave >= 4) p.push(['eyeball', 2], ['bigslime', 1], ['viper', 2], ['carminite_ghast', 2]);
-  if (wave >= 6) p.push(['ghost', 2], ['flower', 1], ['sniper', 2], ['void_spider', 2]);
+  if (wave >= 5) p.push(['healer_fairy', 1]);
+  if (wave >= 6) p.push(['ghost', 2], ['flower', 1], ['sniper', 2], ['void_spider', 2], ['flame_fairy', isMagma ? 4 : 1], ['frost_fairy', isTwilight ? 4 : 1]);
   if (wave >= 7) p.push(['bigworm', 2], ['necromancer', 2]);
   if (wave >= 9) p.push(['golem', 2], ['sniper', 2], ['bomber', 3], ['void_spider', 2]);
   if (wave >= 12) p.push(['golem', 3], ['necromancer', 3], ['bigslime', 2], ['chaos_imp', 2]);

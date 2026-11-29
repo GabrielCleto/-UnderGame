@@ -53,7 +53,8 @@ const MONSTER_SPRITES = [
   'chaos_imp', 'void_spider', 'boss_void_overlord', 'boss_magma_colossus',
   'twilight_lich', 'aether_slider', 'carminite_ghast',
   'goblin', 'necromancer', 'golem', 'sniper', 'viper', 'bomber',
-  'necro_boss', 'hydra_boss', 'beholder_boss'
+  'necro_boss', 'hydra_boss', 'beholder_boss',
+  'fly_skull', 'crow', 'healer_fairy', 'flame_fairy', 'frost_fairy'
 ];
 MONSTER_SPRITES.forEach(m => {
   IMAGE_LIST['m_' + m] = `assets/sprites/monsters/${m}.png`;
@@ -64,7 +65,8 @@ MONSTER_SPRITES.forEach(m => {
   'S_Buff08', 'S_Fire01', 'S_Fire02', 'S_Ice01', 'S_Holy01', 'S_Light01', 'S_Light02', 'S_Light03', 'S_Light04', 'S_Magic02',
   'I_Chest01', 'A_Armour01', 'I_Diamond', 'heart_full', 'heart_empty', 'S_Dagger03', 'S_Earth01', 'S_Axe03', 'I_Book',
   'Ac_Medal01', 'S_Buff01', 'S_Buff03', 'S_Magic03', 'S_Magic04', 'P_Medicine01',
-  'mod_gauntlet', 'mod_gem_power', 'mod_gem_time', 'mod_blood_orb', 'mod_air_sigil', 'mod_charm', 'mod_carminite', 'mod_ambrosium'
+  'mod_gauntlet', 'mod_gem_power', 'mod_gem_time', 'mod_blood_orb', 'mod_air_sigil', 'mod_charm', 'mod_carminite', 'mod_ambrosium',
+  'I_Bouncer', 'I_CrossBlades', 'I_MagnetEclipse', 'I_RoastHeal', 'I_ChestOpen', 'I_CurseIdol', 'I_OrbFire', 'I_OrbFrost', 'I_OrbNature'
 ].forEach(i => (IMAGE_LIST['i_' + i] = `assets/icons/${i}.png`));
 
 function makeWhite(img) {

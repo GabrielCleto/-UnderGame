@@ -130,6 +130,44 @@ function hudImg(key) {
   return im && im.complete && im.naturalWidth > 0 ? im : null;
 }
 
+const DPS_SOURCE_NAMES = {
+  saber: 'Sabre Ancestral',
+  star: 'Estrela Astral',
+  orange: 'Laranja Explosiva',
+  nyx_blade: 'Lâmina Sombria',
+  dash: 'Giro Cortante',
+  ult: 'Fúria Suprema',
+  wave: 'Onda Cósmica',
+  fire: 'Bolas de Fogo',
+  bolt: 'Raio em Cadeia',
+  ice: 'Aura de Gelo',
+  earth: 'Tremor Sísmico',
+  phantom: 'Lâminas Fantasmas',
+  vortex: 'Vórtice Abissal',
+  venom: 'Peçonha Letal',
+  ricochet: 'Cristal de Eco',
+  critNova: 'Impacto Arcano',
+  infPower: 'Joia do Poder',
+  marca_sombria: 'Marca Sombria',
+  bouncer: 'Runa Ricochete',
+  cross_blades: 'Lâminas Cardeais',
+  barrel: 'Barril Explosivo',
+  ice_bomb: 'Bomba Glacial',
+  thorns: 'Espinhos',
+  shield: 'Égide Divina',
+  revive: 'Chama da Fênix',
+  fallen_star: 'Estrela Cadente',
+  lava: 'Chão de Magma',
+  explosion: 'Explosão',
+  hazard: 'Perigo da Arena',
+  attack: 'Ataque Principal'
+};
+
+function getDpsSourceName(src) {
+  if (!src) return 'OUTRO';
+  return DPS_SOURCE_NAMES[src] || src;
+}
+
 // ---------------------------------------------------------------------
 //  MOLDURA MEDIEVAL (pré-renderizada em cache: custo ~zero por frame)
 // ---------------------------------------------------------------------
@@ -357,18 +395,36 @@ function drawHeroCrest(p, s, m, dt) {
   if (p.ironskinT > 0) buffs.push({ icon: 'i_A_Armour01', t: '' + Math.ceil(p.ironskinT), col: MED.goldLight });
   if (p.thornsT > 0) buffs.push({ icon: 'i_S_Earth01', t: '' + Math.ceil(p.thornsT), col: MED.leafLight });
   if (p.prefix) buffs.push({ icon: 'i_S_Dagger03', t: p.prefix.name.slice(0, 6).toUpperCase(), col: p.prefix.color });
+  if (typeof stats !== 'undefined' && (stats.curse || 0) > 0) {
+    const curseImg = hudImg('i_I_CurseIdol');
+    buffs.push({
+      icon: 'i_I_CurseIdol',
+      fallbackTxt: '💀',
+      t: (curseImg ? 'Maldição Nv ' : '💀 Maldição Nv ') + stats.curse,
+      col: '#d465ff'
+    });
+  }
   let by = py + ph + Math.round(8 * s);
   const bsz = Math.round(24 * s);
   let bx = px;
   for (const b of buffs) {
-    ctx.fillStyle = MED.ink; ctx.fillRect(bx - 1, by - 1, bsz + 2, bsz + 2);
-    ctx.fillStyle = MED.iron; ctx.fillRect(bx, by, bsz, bsz);
-    ctx.fillStyle = MED.leather; ctx.fillRect(bx + 2, by + 2, bsz - 4, bsz - 4);
-    const ic = hudImg(b.icon);
-    if (ic) ctx.drawImage(ic, bx + 3, by + 3, bsz - 6, bsz - 6);
-    uiTxt(b.t, bx + bsz / 2, by + bsz + Math.round(10 * s), Math.round(8 * s), b.col);
     ctx.font = `bold ${Math.round(8 * s)}px ${FONT_UI}`;
-    bx += Math.max(bsz, ctx.measureText(b.t).width) + Math.round(8 * s);
+    const cellW = Math.max(bsz, Math.ceil(ctx.measureText(b.t).width));
+    const ix = Math.round(bx + (cellW - bsz) / 2);
+    ctx.fillStyle = MED.ink; ctx.fillRect(ix - 1, by - 1, bsz + 2, bsz + 2);
+    ctx.fillStyle = MED.iron; ctx.fillRect(ix, by, bsz, bsz);
+    ctx.fillStyle = MED.leather; ctx.fillRect(ix + 2, by + 2, bsz - 4, bsz - 4);
+    const ic = hudImg(b.icon);
+    if (ic) {
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(ic, ix + 3, by + 3, bsz - 6, bsz - 6);
+      ctx.restore();
+    } else if (b.fallbackTxt) {
+      uiTxt(b.fallbackTxt, ix + bsz / 2, by + bsz * 0.72, Math.round(11 * s), b.col);
+    }
+    uiTxt(b.t, bx + cellW / 2, by + bsz + Math.round(10 * s), Math.round(8 * s), b.col);
+    bx += cellW + Math.round(8 * s);
   }
   const bottom = buffs.length ? by + bsz + Math.round(14 * s) : py + ph;
   return { x: px, y: py, w: pw, h: ph, bottom };

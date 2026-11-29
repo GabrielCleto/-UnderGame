@@ -564,7 +564,7 @@ function startMusic() {
     }
     return;
   }
-  if (bossMusicActive && typeof state !== 'undefined' && (state === 'play' || state === 'levelup')) {
+  if (bossMusicActive && typeof state !== 'undefined' && (state === 'play' || state === 'levelup' || state === 'chest_open')) {
     if (bossMusic.paused) {
       bossMusic.volume = getMusicBusGain();
       const p = bossMusic.play();
@@ -573,7 +573,7 @@ function startMusic() {
     return;
   }
   if (activeCharMusic && !activeCharMusic.paused) return;
-  if (typeof state !== 'undefined' && (state === 'play' || state === 'select_char' || state === 'shop' || state === 'levelup')) {
+  if (typeof state !== 'undefined' && (state === 'play' || state === 'select_char' || state === 'shop' || state === 'levelup' || state === 'chest_open')) {
     const cur = (typeof CHARACTERS !== 'undefined' && CHARACTERS[selectedCharIndex]) ? CHARACTERS[selectedCharIndex] : null;
     if (cur) playCharacterMusic(cur.id);
   }
@@ -607,7 +607,8 @@ const SFX = {
   kill: type => {
     if (type === 'slime') play(pick(['slime1', 'slime3', 'slime5']), 0.5);
     else if (type === 'ghost') play('shade', 0.25);
-    else if (type === 'bat' || type === 'bee') play('bite', 0.4, 0.2);
+    else if (type === 'healer_fairy' || type === 'flame_fairy' || type === 'frost_fairy') { play('magic', 0.3, 0.18); play('shade', 0.2, 0.15); }
+    else if (type === 'bat' || type === 'bee' || type === 'fly_skull' || type === 'crow') play('bite', 0.4, 0.2);
     else play(pick(['mnstr1', 'mnstr7']), 0.25, 0.15);
   },
   hurt: () => { beep(110, 0.25, 'sawtooth', 0.07, -60); play('mnstr7', 0.15, 0.05); },
@@ -637,12 +638,15 @@ const SFX = {
   select: () => play('ui1', 0.5, 0),
   wave: () => [400, 500, 650, 800].forEach((f, i) => setTimeout(() => beep(f, 0.12, 'triangle', 0.05), i * 110)),
   boss: () => { play('giant1', 0.65, 0); play('boss_roar', 0.6, 0.05); },
+  bossRoar: () => play('boss_roar', 0.65, 0.08),
   bossAwake: () => play('boss_awake', 0.7, 0.05),
   bossTelegraph: () => { beep(165, 0.32, 'sawtooth', 0.06, 220); beep(95, 0.38, 'triangle', 0.07, 90); },
   crystalShatter: () => { play(pick(['glass_break1', 'glass_break2']), 0.6, 0.12); [980, 1320, 1760].forEach((f, i) => setTimeout(() => beep(f * (0.95 + Math.random() * 0.1), 0.09, 'triangle', 0.045, -260), i * 32)); },
   bossDie: () => play('giant3', 0.7, 0),
   meteorCrash: () => play('meteor_crash', 0.65, 0.1),
   luckyOpen: () => play('lucky_open', 0.65, 0.08),
+  chestTick: () => play('ui1', 0.25, 0.12),
+  chestOpen: () => play('lucky_open', 0.72, 0.05),
   bloodRite: () => play('blood_rite', 0.6, 0.05),
   ult: () => { play('magic', 0.6, 0); play('unsheathe', 0.5, 0); },
   over: () => [400, 300, 220, 150].forEach((f, i) => setTimeout(() => beep(f, 0.25, 'sawtooth', 0.05), i * 200)),
