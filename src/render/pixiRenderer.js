@@ -22,6 +22,7 @@ let pixiGroundBaseTex = null;
 let pixiPlayerSprite = null;
 let pixiPlayerFlashSprite = null;
 let pixiSwordSprite = null;
+let biomeDecorContainer = null;
 
 // Pools reutilizáveis (Zero alocações / Zero .destroy() por frame)
 let pixiPools = null;
@@ -298,6 +299,7 @@ function initPixiRenderer() {
 
     const groundLayer = new PIXI.Container(); groundLayer.zIndex = 0;
     const pondShimmerGfx = new PIXI.Graphics();
+    biomeDecorContainer = new PIXI.Container(); biomeDecorContainer.zIndex = 2;
     const floorFxLayer = new PIXI.Container(); floorFxLayer.zIndex = 5;
     const floorGraphics = new PIXI.Graphics();
     floorFxLayer.addChild(floorGraphics);
@@ -317,7 +319,8 @@ function initPixiRenderer() {
     const vfxGlowContainer = new PIXI.Container();
     const shotContainer = new PIXI.Container();
     const ebulletContainer = new PIXI.Container();
-    vfxAddLayer.addChild(bloomGlowLayer, vfxGlowContainer, slashGraphics, shotContainer, ebulletContainer);
+    const fxAnimsContainer = new PIXI.Container();
+    vfxAddLayer.addChild(bloomGlowLayer, vfxGlowContainer, slashGraphics, shotContainer, ebulletContainer, fxAnimsContainer);
 
     const particleNormalPC = new PIXI.ParticleContainer(1200, { scale: true, position: true, rotation: true, uvs: true, tint: true, alpha: true });
     particleNormalPC.zIndex = 34;
@@ -328,6 +331,7 @@ function initPixiRenderer() {
 
     world.addChild(
       groundLayer,
+      biomeDecorContainer,
       floorFxLayer,
       shadowPC,
       pickupLayer,
@@ -358,12 +362,14 @@ function initPixiRenderer() {
       bloomGlows: new SpritePool(bloomGlowLayer, 48, PIXI.BLEND_MODES.ADD),
       shots: new SpritePool(shotContainer, 48, PIXI.BLEND_MODES.NORMAL),
       ebullets: new SpritePool(ebulletContainer, 64, PIXI.BLEND_MODES.NORMAL),
+      fxAnims: new SpritePool(fxAnimsContainer, 24, PIXI.BLEND_MODES.ADD),
     };
 
     pixiLayers = {
       world,
       groundLayer,
       pondShimmerGfx,
+      biomeDecorContainer,
       floorFxLayer,
       floorGraphics,
       shadowPC,
@@ -377,6 +383,7 @@ function initPixiRenderer() {
       vfxGlowContainer,
       shotContainer,
       ebulletContainer,
+      fxAnimsContainer,
       particleNormalPC,
       particleAddPC,
     };
@@ -493,9 +500,35 @@ function buildPixiWorld() {
         }
       }
     }
+
+    rebuildPixiBiomeDecor();
   } catch (err) {
     console.warn('Falha geral em buildPixiWorld, revertendo para Canvas 2D:', err);
     usePixi = false;
+  }
+}
+
+function rebuildPixiBiomeDecor() {
+  if (!usePixi || !biomeDecorContainer) return;
+  const old = biomeDecorContainer.removeChildren();
+  for (let i = 0; i < old.length; i++) {
+    try { old[i].destroy({ texture: false, baseTexture: false }); } catch (_) {}
+  }
+  if (typeof groundDecor === 'undefined' || !Array.isArray(groundDecor)) return;
+  for (let i = 0; i < groundDecor.length; i++) {
+    const d = groundDecor[i];
+    const im = typeof IMG !== 'undefined' ? IMG[d.key] : null;
+    if (!im || !im.complete || im.naturalWidth <= 0) continue;
+    const tex = getPixiTexture(d.key);
+    if (!tex) continue;
+    const sp = new PIXI.Sprite(tex);
+    sp.anchor.set(0.5);
+    sp.position.set(d.x, d.y);
+    sp.width = d.w || im.naturalWidth;
+    sp.height = d.h || im.naturalHeight;
+    sp.alpha = d.alpha ?? 1;
+    if (d.flip) sp.scale.x *= -1;
+    biomeDecorContainer.addChild(sp);
   }
 }
 
@@ -559,6 +592,7 @@ function renderPixiWorld() {
   pools.bloomGlows.beginFrame();
   pools.shots.beginFrame();
   pools.ebullets.beginFrame();
+  pools.fxAnims.beginFrame();
 
   const glowTex = pixiVfxAtlas ? pixiVfxAtlas.glow : PIXI.Texture.WHITE;
   const sparkTex = pixiVfxAtlas ? pixiVfxAtlas.spark : PIXI.Texture.WHITE;
@@ -1230,6 +1264,13 @@ function renderPixiWorld() {
         pushShadow(e.x, e.y, e.r * 1.05, e.r * 0.4, 0.3);
       }
 
+      const mKey = 'm_' + d.img;
+      const rawImg = typeof IMG !== 'undefined' ? (IMG[mKey] || IMG[d.img]) : null;
+      if (!rawImg || (rawImg instanceof HTMLImageElement && (!rawImg.complete || rawImg.naturalWidth === 0))) continue;
+      const imgKey = (typeof IMG !== 'undefined' && IMG[mKey]) ? mKey : d.img;
+      const imgH = rawImg.naturalHeight || rawImg.height || 0;
+      const isStrip1Row = !d.single && d.cols > 1 && imgH <= (d.fh || 32) + 2;
+
       const s = (e.scale || d.scale || 1) * (e.spawn > 0 ? Math.max(0.05, 1 - e.spawn / 0.7) : 1);
       let row = e.row, col = 0;
       if (d.single) {
@@ -1248,16 +1289,17 @@ function renderPixiWorld() {
       } else if (e.type === 'twilight_lich' || e.type === 'aether_slider' || e.type === 'carminite_ghast') {
         col = Math.floor(e.t * 8) % 4;
         row = 0;
+      } else if (isStrip1Row) {
+        const fps = d.fps || 10;
+        col = Math.floor((e.t || 0) * fps) % d.cols;
+        row = 0;
       } else {
         col = Math.floor(e.t * (e.type === 'bat' || e.type === 'bee' ? 12 : 7)) % 3;
       }
       if (e.type === 'slime') col = e.z > 6 ? 2 : e.z > 1 ? 1 : 0;
       if (e.type === 'flower') { row = e.mode === 'open' ? 1 + (Math.floor(e.t * 10) % 3) : 0; col = Math.floor(e.t * 5) % 3; }
+      if (isStrip1Row) row = 0;
 
-      const mKey = 'm_' + d.img;
-      const rawImg = typeof IMG !== 'undefined' ? (IMG[mKey] || IMG[d.img]) : null;
-      if (!rawImg || (rawImg instanceof HTMLImageElement && (!rawImg.complete || rawImg.naturalWidth === 0))) continue;
-      const imgKey = (typeof IMG !== 'undefined' && IMG[mKey]) ? mKey : d.img;
       const tex = d.single ? getPixiTexture(imgKey) : getPixiTexture(imgKey, col * d.fw, row * d.fh, d.fw, d.fh);
       if (!tex) continue;
 
@@ -1360,6 +1402,23 @@ function renderPixiWorld() {
         }
       } else if (e._healWarnMax) {
         e._healWarnMax = 0;
+      }
+
+      // Telegráfico de ferroada dupla (runic_wasp) no layer WebGL
+      if (e.waspWarn > 0) {
+        const oy = e.y - h * 0.45 - singleYOff;
+        const pulse = 0.55 + 0.45 * Math.sin((e.t || 0) * 26);
+        const ringR = Math.max(w, h) * (0.5 + 0.12 * Math.sin((e.t || 0) * 20));
+        const wgl = pools.vfxGlows.acquire(glowTex);
+        if (wgl) {
+          wgl.position.set(e.x, oy);
+          wgl.scale.set((w * 1.36) / 56, (h * 1.36) / 56);
+          wgl.tint = 0xffd23f;
+          wgl.alpha = 0.28 + 0.24 * pulse;
+        }
+        slashGraphics.lineStyle(2.8, 0xffd23f, 0.6 + 0.35 * pulse);
+        slashGraphics.drawCircle(e.x, oy, ringR);
+        slashGraphics.lineStyle(0);
       }
 
       const spr = pools.enemies.acquire(tex);
@@ -1496,6 +1555,36 @@ function renderPixiWorld() {
         rg.tint = colInt;
         rg.alpha = a * 0.35;
       }
+    }
+  }
+
+  // Animações VFX em Spritesheet (`fxAnims`)
+  if (typeof fxAnims !== 'undefined' && fxAnims.length && typeof FX_ANIM_DEFS !== 'undefined') {
+    for (let i = 0; i < fxAnims.length; i++) {
+      const a = fxAnims[i];
+      if (!vis(a.x, a.y)) continue;
+      const def = FX_ANIM_DEFS[a.kind];
+      if (!def || !def.frames) continue;
+      const rawImg = typeof IMG !== 'undefined' ? IMG[def.imgKey] : null;
+      if (!rawImg || (rawImg instanceof HTMLImageElement && (!rawImg.complete || rawImg.naturalWidth <= 0))) continue;
+      const dur = Math.max(0.001, a.dur || 0.4);
+      const frame = Math.min(def.frames - 1, Math.max(0, Math.floor((a.t / dur) * def.frames)));
+      const fw = def.fw || Math.floor(rawImg.naturalWidth / def.frames);
+      const fh = def.fh || rawImg.naturalHeight;
+      if (fw <= 0 || fh <= 0) continue;
+      const dw = a.size ? a.size : fw * (a.scale || def.scale || 1.6);
+      const dh = dw * (fh / fw);
+      const tex = getPixiTexture(def.imgKey, frame * fw, 0, fw, fh);
+      if (!tex) continue;
+      const sp = pools.fxAnims.acquire(tex);
+      if (!sp) continue;
+      sp.anchor.set(0.5);
+      sp.position.set(a.x, a.y);
+      sp.width = dw;
+      sp.height = dh;
+      sp.rotation = a.rot || 0;
+      sp.alpha = a.alpha ?? 1;
+      sp.blendMode = (a.blend || def.blend) === 'add' ? PIXI.BLEND_MODES.ADD : PIXI.BLEND_MODES.NORMAL;
     }
   }
 
@@ -1718,6 +1807,7 @@ function renderPixiWorld() {
   pools.bloomGlows.endFrame();
   pools.shots.endFrame();
   pools.ebullets.endFrame();
+  pools.fxAnims.endFrame();
 
   // 13. ATUALIZAÇÃO DOS UNIFORMS DO SHADER GLSL (PÓS-PROCESSAMENTO)
   if (pixiPostFilter && pixiApp.stage.filters) {
@@ -1933,6 +2023,22 @@ function drawPixiWorldOverlay2D() {
           ctx.strokeStyle = `rgba(75,255,165,${0.85 - prog * 0.25})`;
           ctx.lineWidth = 3;
           ctx.beginPath(); ctx.arc(e.x, e.y, healR, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        }
+
+        if (e.waspWarn > 0) {
+          const w = (d.fw || 32) * s;
+          const oy = e.y - h * 0.45 - singleYOff;
+          const pulse = 0.55 + 0.45 * Math.sin((e.t || 0) * 26);
+          const ringR = Math.max(w, h) * (0.5 + 0.12 * Math.sin((e.t || 0) * 20));
+          ctx.save();
+          ctx.strokeStyle = '#ffd23f';
+          ctx.globalAlpha = 0.45 + 0.4 * pulse;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath();
+          ctx.arc(e.x, oy, ringR, 0, Math.PI * 2);
+          ctx.stroke();
           ctx.restore();
         }
 

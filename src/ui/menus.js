@@ -666,8 +666,14 @@ function drawBestiaryMonsterSprite(key, cx, cy, maxBox) {
   const t = performance.now() / 1000;
   let col = 0, row = 0;
   const isSingle = Boolean(d.single);
+  const imgH = img.naturalHeight || img.height || d.fh;
+  const isHorizontalStrip = !isSingle && d.cols > 1 && imgH <= d.fh + 2;
   if (!isSingle) {
-    if (['chaos_imp', 'void_spider', 'boss_void_overlord', 'boss_magma_colossus'].includes(key)) {
+    if (isHorizontalStrip) {
+      const frame = Math.floor(t * (d.fps || 8));
+      col = frame % d.cols;
+      row = 0;
+    } else if (['chaos_imp', 'void_spider', 'boss_void_overlord', 'boss_magma_colossus'].includes(key)) {
       col = Math.floor(t * 6) % 4;
     } else if (['twilight_lich', 'aether_slider', 'carminite_ghast'].includes(key)) {
       col = Math.floor(t * 8) % 4;
@@ -676,9 +682,9 @@ function drawBestiaryMonsterSprite(key, cx, cy, maxBox) {
     }
   }
   const sw = isSingle ? (img.naturalWidth || img.width || d.fw) : d.fw;
-  const sh = isSingle ? (img.naturalHeight || img.height || d.fh) : d.fh;
+  const sh = isSingle ? imgH : d.fh;
   const sx = isSingle ? 0 : col * d.fw;
-  const sy = isSingle ? 0 : row * d.fh;
+  const sy = (isSingle || isHorizontalStrip) ? 0 : row * d.fh;
   const fitScale = Math.min((maxBox * 0.82) / Math.max(1, sw), (maxBox * 0.82) / Math.max(1, sh));
   const dw = Math.round(sw * fitScale);
   const dh = Math.round(sh * fitScale);
@@ -866,14 +872,14 @@ function drawBestiary() {
 }
 let soulRects = [], soulBackRect = null, soulSel = 0;
 const SOUL_DEFS = [
-  { id: 'vigor',  name: 'Vigor Ancestral',  max: 3, cost: l => 4 + l * 4, desc: l => '+2 HP máx. inicial por nível (Atual: +' + (l * 2) + ' HP)' },
-  { id: 'fury',   name: 'Fúria Eterna',     max: 3, cost: l => 4 + l * 4, desc: l => '+15% geração de Fúria por nível (Atual: +' + (l * 15) + '%)' },
-  { id: 'revive', name: 'Segunda Chance',   max: 1, cost: () => 12,       desc: () => 'Ressuscita 1x por partida com 50% HP e choque' },
-  { id: 'might',  name: 'Força Bruta',      max: 3, cost: l => 5 + l * 5, desc: l => '+15% Dano base por nível (Atual: +' + (l * 15) + '%)' },
-  { id: 'crit',   name: 'Olho Crítico',     max: 3, cost: l => 4 + l * 4, desc: l => '+4% Chance Crítica por nível (Atual: +' + (l * 4) + '%)' },
-  { id: 'magnet', name: 'Aura Magnética',   max: 3, cost: l => 3 + l * 3, desc: l => '+35 Alcance do Ímã por nível (Atual: +' + (l * 35) + ')' },
-  { id: 'banish', name: 'Selo do Exílio',   max: 2, cost: l => 6 + l * 6, desc: l => '+1 Banimento extra por run (Atual: +' + l + ')' },
-  { id: 'gold',   name: 'Ganância Dourada', max: 3, cost: l => 4 + l * 4, desc: l => '+15% Moedas coletadas por nível (Atual: +' + (l * 15) + '%)' },
+  { id: 'vigor',  icon: 'i_P_Red02',       name: 'Vigor Ancestral',  max: 3, cost: l => 4 + l * 4, desc: l => '+2 HP máx. inicial por nível (Atual: +' + (l * 2) + ' HP)' },
+  { id: 'fury',   icon: 'i_S_Fire06',      name: 'Fúria Eterna',     max: 3, cost: l => 4 + l * 4, desc: l => '+15% geração de Fúria por nível (Atual: +' + (l * 15) + '%)' },
+  { id: 'revive', icon: 'i_S_Holy08',      name: 'Segunda Chance',   max: 1, cost: () => 12,       desc: () => 'Ressuscita 1x por partida com 50% HP e choque' },
+  { id: 'might',  icon: 'i_S_Sword01',     name: 'Força Bruta',      max: 3, cost: l => 5 + l * 5, desc: l => '+15% Dano base por nível (Atual: +' + (l * 15) + '%)' },
+  { id: 'crit',   icon: 'i_S_Bow07',       name: 'Olho Crítico',     max: 3, cost: l => 4 + l * 4, desc: l => '+4% Chance Crítica por nível (Atual: +' + (l * 4) + '%)' },
+  { id: 'magnet', icon: 'i_Ac_Necklace04', name: 'Aura Magnética',   max: 3, cost: l => 3 + l * 3, desc: l => '+35 Alcance do Ímã por nível (Atual: +' + (l * 35) + ')' },
+  { id: 'banish', icon: 'i_I_Scroll02',    name: 'Selo do Exílio',   max: 2, cost: l => 6 + l * 6, desc: l => '+1 Banimento extra por run (Atual: +' + l + ')' },
+  { id: 'gold',   icon: 'i_I_GoldBar',     name: 'Ganância Dourada', max: 3, cost: l => 4 + l * 4, desc: l => '+15% Moedas coletadas por nível (Atual: +' + (l * 15) + '%)' },
 ];
 function buySoulUpgrade(id) {
   const def = SOUL_DEFS.find(d => d.id === id);
@@ -927,25 +933,54 @@ function drawSoulShrine() {
       ctx.strokeRect(x, y + lift, cw, ch);
     }
 
-    const nameFs = Math.round(clamp(ch * 0.056, 7.2, 9));
-    if (sel) inkTxt(d.name.toUpperCase(), x + cw / 2, y + lift + Math.round(24 * s), nameFs, '#8c2d08');
-    else txt(d.name.toUpperCase(), x + cw / 2, y + lift + Math.round(24 * s), nameFs, MED.goldLight);
+    const iconSz = Math.round(clamp(ch * 0.21, 20, 34));
+    const iconX = Math.round(x + cw / 2 - iconSz / 2);
+    const iconY = Math.round(y + lift + clamp(ch * 0.065, 8, 13));
 
+    ctx.fillStyle = MED.ink;
+    ctx.beginPath();
+    ctx.ellipse(iconX + iconSz / 2, iconY + iconSz / 2, iconSz * 0.62, iconSz * 0.62, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = maxed ? '#7aff61' : (soulEssences >= cost ? '#c844ff' : (sel ? MED.gold : MED.iron));
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    const im = d.icon ? IMG[d.icon] : null;
+    if (im && im.complete && (im.naturalWidth || im.width)) {
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(im, iconX, iconY, iconSz, iconSz);
+      ctx.restore();
+    }
+
+    const nameFs = Math.round(clamp(Math.min(ch * 0.048, cw * 0.05), 6.5, 8.5));
+    const nameY = iconY + iconSz + Math.round(clamp(ch * 0.105, 13, 19));
+    if (sel) inkTxt(d.name.toUpperCase(), x + cw / 2, nameY, nameFs, '#8c2d08');
+    else txt(d.name.toUpperCase(), x + cw / 2, nameY, nameFs, MED.goldLight);
+
+    const lvlFs = Math.round(clamp(ch * 0.043, 6.2, 7.5));
+    const lvlY = nameY + Math.round(clamp(ch * 0.088, 12, 16));
     const lvlTxt = 'NÍVEL ' + cur + ' / ' + d.max;
-    if (sel) inkTxt(lvlTxt, x + cw / 2, y + lift + Math.round(42 * s), Math.round(7.5 * s), '#6a1b9a');
-    else txt(lvlTxt, x + cw / 2, y + lift + Math.round(42 * s), Math.round(7.5 * s), '#c844ff');
+    if (sel) inkTxt(lvlTxt, x + cw / 2, lvlY, lvlFs, '#6a1b9a');
+    else txt(lvlTxt, x + cw / 2, lvlY, lvlFs, '#c844ff');
 
-    const descFs = Math.round(clamp(ch * 0.044, 6.2, 7.4));
-    const lines = wrap(d.desc(cur), cw - 20, descFs);
-    lines.slice(0, 3).forEach((l, j) => {
-      if (sel) inkTxt(l, x + cw / 2, y + lift + Math.round(64 * s) + j * Math.round(13 * s), descFs, MED.parchInk);
-      else txt(l, x + cw / 2, y + lift + Math.round(64 * s) + j * Math.round(13 * s), descFs, MED.parch);
-    });
+    const footerY = y + lift + ch - Math.round(clamp(ch * 0.075, 10, 15));
+    const descFs = Math.round(clamp(ch * 0.041, 5.8, 7.2));
+    const descY = lvlY + Math.round(clamp(ch * 0.095, 13, 18));
+    const descLineH = Math.round(clamp(ch * 0.068, 9.5, 13));
+    const lines = wrap(d.desc(cur), cw - 18, descFs);
+    for (let j = 0; j < Math.min(3, lines.length); j++) {
+      const ly = descY + j * descLineH;
+      if (ly > footerY - Math.round(11 * s)) break;
+      if (sel) inkTxt(lines[j], x + cw / 2, ly, descFs, MED.parchInk);
+      else txt(lines[j], x + cw / 2, ly, descFs, MED.parch);
+    }
 
+    const btnFs = Math.round(clamp(Math.min(ch * 0.044, cw * 0.042), 6, 7.5));
     const btnTxt = maxed ? '✓ MÁXIMO' : (soulEssences >= cost ? 'DESPERTAR (' + cost + ' ESS.)' : 'FALTA (' + cost + ' ESS.)');
     const btnCol = maxed ? (sel ? '#1a6b22' : '#7aff61') : (soulEssences >= cost ? (sel ? '#8c2d08' : '#ffe08a') : (sel ? '#6e5a44' : '#888'));
-    if (sel) inkTxt(btnTxt, x + cw / 2, y + lift + ch - Math.round(15 * s), Math.round(7.5 * s), btnCol);
-    else txt(btnTxt, x + cw / 2, y + lift + ch - Math.round(15 * s), Math.round(7.5 * s), btnCol);
+    if (sel) inkTxt(btnTxt, x + cw / 2, footerY, btnFs, btnCol);
+    else txt(btnTxt, x + cw / 2, footerY, btnFs, btnCol);
     soulRects.push({ x, y, w: cw, h: ch, id: d.id });
   });
 

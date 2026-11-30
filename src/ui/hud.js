@@ -435,7 +435,8 @@ function drawHeroCrest(p, s, m, dt) {
 // ---------------------------------------------------------------------
 function drawTreasury(s, m, topY, showWave) {
   const tw = Math.round(Math.min(196 * s, W * 0.36));
-  const rows = (showWave ? 1 : 0) + (H >= 520 ? 3 : 2);
+  const showBest = H >= 580;
+  const rows = (showWave ? 1 : 0) + (showBest ? 4 : 3);
   const th = Math.round((34 + rows * 16) * s);
   const tx = W - m - tw, ty = topY;
   medPanel(tx, ty, tw, th, 'leather');
@@ -454,14 +455,28 @@ function drawTreasury(s, m, topY, showWave) {
   ctx.fillStyle = 'rgba(217,164,65,0.35)'; ctx.fillRect(tx + pad, ty + Math.round(33 * s), tw - pad * 2, 1);
 
   const mm = Math.floor(playTime / 60), ss = Math.floor(playTime % 60);
+  const killCount = typeof kills === 'number' ? kills : 0;
   const list = [];
-  if (showWave) list.push(['ONDA', toRoman(wave), MED.goldLight]);
-  list.push(['PONTOS', '' + score.toLocaleString('pt-BR'), '#fff1c9']);
-  list.push(['TEMPO', `${mm}:${ss < 10 ? '0' : ''}${ss}`, '#cfc3af']);
-  if (H >= 520) list.push(['RECORDE', '' + best.toLocaleString('pt-BR'), MED.gold]);
+  if (showWave) list.push(['ONDA', toRoman(wave), MED.goldLight, null, '#9e927f']);
+  list.push(['PONTOS', '' + score.toLocaleString('pt-BR'), '#fff1c9', null, '#9e927f']);
+  list.push(['ABATES', '' + killCount.toLocaleString('pt-BR'), '#ffd6d6', 'i_I_CurseIdol', '#ffb3b3']);
+  list.push(['TEMPO', `${mm}:${ss < 10 ? '0' : ''}${ss}`, '#cfc3af', null, '#9e927f']);
+  if (showBest) list.push(['RECORDE', '' + best.toLocaleString('pt-BR'), MED.gold, null, '#9e927f']);
   let ry = ty + Math.round(48 * s);
-  for (const [k, v, col] of list) {
-    uiTxt(k, tx + pad, ry, Math.round(9 * s), '#9e927f', 'left');
+  for (const [k, v, col, iconKey, lblCol] of list) {
+    let lx = tx + pad;
+    if (iconKey) {
+      const ic = hudImg(iconKey);
+      const icSz = Math.round(11 * s);
+      if (ic) {
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(ic, lx, Math.round(ry - icSz + Math.round(2 * s)), icSz, icSz);
+        ctx.restore();
+      }
+      lx += icSz + Math.round(4 * s);
+    }
+    uiTxt(k, lx, ry, Math.round(9 * s), lblCol, 'left');
     uiTxt(v, tx + tw - pad, ry, Math.round(10 * s), col, 'right');
     ry += Math.round(16 * s);
   }
@@ -686,7 +701,29 @@ function drawWaveBanner(s, left) {
 
   uiTxt(label, W / 2, ly + Math.round(12.5 * s), fs, waveEvent ? '#8a1414' : '#2b1a0d');
 
-  const wy = ly + lh + Math.round(5 * s);
+  const hasBoss = typeof boss !== 'undefined' && boss && !boss.dead && boss.hp > 0;
+  let wy = ly + lh + Math.round(5 * s);
+  if (!hasBoss && typeof waveTotalSpawn !== 'undefined' && waveTotalSpawn > 0) {
+    const waveLeft = Math.max(0, (typeof toSpawn !== 'undefined' ? toSpawn : 0) + (typeof enemies !== 'undefined' ? enemies.length : 0));
+    const pct = clamp(1 - waveLeft / waveTotalSpawn, 0, 1);
+    const pbW = bw;
+    const pbH = Math.round(clamp(4.5 * s, 4, 5));
+    const pbX = Math.round(W / 2 - pbW / 2);
+    const pbY = ly + lh + Math.round(3 * s);
+    ctx.fillStyle = '#07050a';
+    ctx.fillRect(pbX - 1, pbY - 1, pbW + 2, pbH + 2);
+    ctx.fillStyle = '#1b1624';
+    ctx.fillRect(pbX, pbY, pbW, pbH);
+    const fillW = Math.round(pbW * pct);
+    if (fillW > 0) {
+      ctx.fillStyle = MED.gold;
+      ctx.fillRect(pbX, pbY, fillW, pbH);
+      ctx.fillStyle = MED.goldLight;
+      ctx.fillRect(pbX, pbY, fillW, 1);
+    }
+    wy = pbY + pbH + Math.round(4 * s);
+  }
+
   if (wave % 5 === 4 && toSpawn + left > 0) {
     uiTxt('⚠ CHEFE NA PRÓXIMA ONDA', W / 2, wy + Math.round(10 * s), Math.round(9 * s), '#ffaa2b');
     return wy + Math.round(15 * s);
@@ -871,7 +908,7 @@ function drawSkillBar(p, s, m) {
 //  8. CINTO DE RELÍQUIAS (inf. esquerdo)
 // ---------------------------------------------------------------------
 function drawRelicBelt(s, m, topY, rightLimit) {
-  const owned = UPGRADES.filter(u => ups[u.id] > 0);
+  const owned = UPGRADES.filter(u => ups[u.id] > 0).sort((a, b) => (b.awakens ? 1 : 0) - (a.awakens ? 1 : 0));
   if (!owned.length) return;
   const sz = Math.round((touch.active ? 24 : 30) * s), gap = Math.round(4 * s);
   const maxW = rightLimit - m - m;
@@ -885,13 +922,39 @@ function drawRelicBelt(s, m, topY, rightLimit) {
   let x = bx + Math.round(8 * s);
   const y = by + Math.round(7 * s);
   for (const u of shown) {
+    const cur = ups[u.id] || 0;
+    const isAwakened = Boolean(u.awakens && cur >= u.max);
     ctx.fillStyle = '#07050a'; ctx.fillRect(x - 1, y - 1, sz + 2, sz + 2);
-    ctx.fillStyle = '#1c1928'; ctx.fillRect(x, y, sz, sz);
-    ctx.strokeStyle = 'rgba(217,164,65,0.35)'; ctx.lineWidth = 1; ctx.strokeRect(x, y, sz, sz);
+    ctx.fillStyle = isAwakened ? '#2a2012' : '#1c1928'; ctx.fillRect(x, y, sz, sz);
+    ctx.strokeStyle = isAwakened ? '#ffd23f' : 'rgba(217,164,65,0.35)';
+    ctx.lineWidth = isAwakened ? 1.5 : 1;
+    ctx.strokeRect(x + (isAwakened ? 0.5 : 0), y + (isAwakened ? 0.5 : 0), sz - (isAwakened ? 1 : 0), sz - (isAwakened ? 1 : 0));
     const ic = hudImg('i_' + u.icon);
-    if (ic) ctx.drawImage(ic, x + 2, y + 2, sz - 4, sz - 4);
-    const n = ups[u.id];
-    if (n > 1) uiTxt('' + n, x + sz - 2, y + sz - 2, Math.round(9 * s), '#f7d67e', 'right', 'bold');
+    if (ic) {
+      const isz = sz - 5;
+      const ix = x + Math.floor((sz - isz) / 2);
+      const iy = y + 1;
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(ic, ix, iy, isz, isz);
+      ctx.restore();
+    }
+    const maxSeg = Math.max(1, u.max || 1);
+    const segPad = 2, segGap = 1;
+    const segAreaW = sz - segPad * 2;
+    const segW = Math.max(2, Math.floor((segAreaW - segGap * (maxSeg - 1)) / maxSeg));
+    const totalSegW = maxSeg * segW + (maxSeg - 1) * segGap;
+    const segX0 = x + Math.floor((sz - totalSegW) / 2);
+    const segY = y + sz - 4;
+    for (let i = 0; i < maxSeg; i++) {
+      ctx.fillStyle = '#07050a';
+      ctx.fillRect(segX0 + i * (segW + segGap), segY - 1, segW, 4);
+      ctx.fillStyle = i < cur ? (isAwakened ? '#ffd23f' : '#f7d67e') : '#2e293d';
+      ctx.fillRect(segX0 + i * (segW + segGap), segY, segW, 2);
+    }
+    if (isAwakened) {
+      uiTxt('★', x + sz - 1, y + Math.round(8 * s), Math.round(8 * s), '#ffd23f', 'right', 'bold');
+    }
     x += sz + gap;
   }
   if (extra > 0) uiTxt('+' + extra, x + sz / 2, y + sz / 2 + Math.round(4 * s), Math.round(11 * s), '#f7d67e', 'center', 'bold');

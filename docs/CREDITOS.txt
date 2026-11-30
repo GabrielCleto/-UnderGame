@@ -49,3 +49,18 @@ CRÉDITOS DE ARTE E ÁUDIO (Licenças Livres)
     - Autor: rubberduck
     - Fonte: https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx
     - Licença: CC0 (Domínio Público)
+
+11. OPP2017 - Sprites, characters, objects, effects (VFX explosões, brilhos e Vespa Rúnica)
+    - Autores: Hapiel e contribuidores do Open Pixel Project (openpixelproject.com)
+    - Fonte: https://opengameart.org/content/opp2017-sprites-characters-objects-effects
+    - Licença: CC0 (Domínio Público)
+
+12. Slates [32x32px orthogonal tileset] (Decorações de mapa e biomas)
+    - Autor: Ivan Voirol
+    - Fonte: https://opengameart.org/content/slates-32x32px-orthogonal-tileset-by-ivan-voirol
+    - Licença: CC-BY 4.0 (recortes individuais 32x32 e escurecimento em rochas vulcânicas)
+
+13. Fishing Game Assets Pixel Art (Juncos e barco de lago)
+    - Autor: CraftPix.net 2D Game Assets
+    - Fonte: https://opengameart.org/content/fishing-game-assets-pixel-art
+    - Licença: OGA-BY 3.0 (uso exclusivo integrado ao jogo)

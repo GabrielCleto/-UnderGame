@@ -299,6 +299,7 @@ function damageEnemy(e, dmg, fromX, fromY, power = 380, opts = {}) {
   if (crit && stats.critNova > 0 && !opts.isNova) {
     const nr = 75 + stats.critNova * 20;
     fxRings.push({ kind: 'nova', x: e.x, y: e.y - e.r * 0.5, r: 10, maxR: nr, life: 0.25, max: 0.25, col: '#d26bff' });
+    if (typeof spawnFxAnim === 'function') spawnFxAnim('explosion_b', e.x, e.y - e.r * 0.5, { size: Math.max(96, nr * 1.15) });
     const mul = [0, 0.25, 0.45, 0.65][Math.min(3, stats.critNova)];
     const ndmg = Math.max(1, Math.round(dmg * mul));
     const cand = typeof enemyGrid !== 'undefined' ? enemyGrid.query(e.x, e.y, nr + 48, _combatGridBuf).slice() : enemies;
@@ -427,6 +428,7 @@ function killEnemy(e) {
   // Explosão de Inimigo Volátil (Bomber) ou Inimigo Envenenado (Peçonha Letal)
   if (e.type === 'bomber') {
     hazards.push({ kind: 'meteor', x: e.x, y: e.y, r: 68, t: 0, dur: 0.65 });
+    if (typeof spawnFxAnim === 'function') spawnFxAnim('explosion_r', e.x, e.y, { size: 110 });
   }
   if (e.poisonT > 0 && stats.venom > 0) {
     const vR = 65 + stats.venom * 18;
@@ -494,6 +496,7 @@ function killEnemy(e) {
     SFX.explode();
     if (typeof GPU_FX !== 'undefined') GPU_FX.shockwave(e.x, e.y - 12, 180, 0.04, 0.35);
     fxRings.push({ kind: 'nova', x: e.x, y: e.y - 12, r: 12, maxR: 115, life: 0.3, max: 0.3, col: '#ff6420' });
+    if (typeof spawnFxAnim === 'function') spawnFxAnim('explosion_r', e.x, e.y - 12, { size: 130 });
     burst(e.x, e.y - 12, '#ff6420', 20, 240, 'spark');
     if (player && Math.hypot(player.x - e.x, player.y - e.y) < 115) hurtPlayer(1, e.x, e.y, 'Explosão Volátil');
   }
@@ -658,6 +661,7 @@ function chooseUpgrade(i) {
   burst(player.x, player.y - 40, '#ffd23f', 30, 300, 'spark');
   if (typeof GPU_FX !== 'undefined') GPU_FX.shockwave(player.x, player.y - 28, 220, 0.032, 0.35);
   fxRings.push({ kind: 'nova', x: player.x, y: player.y - 24, r: 16, maxR: 150, life: 0.32, max: 0.32, col: '#ffd23f' });
+  if (typeof spawnFxAnim === 'function') spawnFxAnim('bling', player.x, player.y - 28, { size: 104 });
   for (const e of enemies) {
     if (!e.dead && !isBossType(e.type)) {
       const d = Math.hypot(e.x - player.x, e.y - player.y);
@@ -882,6 +886,7 @@ function hitBarrel(b) {
     if (b.kind === 'blood_obelisk') {
       SFX.explode();
       fxRings.push({ kind: 'nova', x: b.x, y: b.y - 18, r: 12, maxR: 170, life: 0.4, max: 0.4, col: '#ff2244' });
+      if (typeof spawnFxAnim === 'function') spawnFxAnim('explosion_r', b.x, b.y - 18, { size: 175 });
       burst(b.x, b.y - 18, '#ff2244', 28, 300);
       for (const e of enemies) {
         if (!e.dead && Math.hypot(e.x - b.x, e.y - b.y) < 170 + e.r) {
@@ -897,6 +902,7 @@ function hitBarrel(b) {
     if (b.kind === 'ice_spire') {
       SFX.crystalShatter();
       fxRings.push({ kind: 'nova', x: b.x, y: b.y - 18, r: 12, maxR: 200, life: 0.42, max: 0.42, col: '#7ef4ff' });
+      if (typeof spawnFxAnim === 'function') spawnFxAnim('explosion_b', b.x, b.y - 18, { size: 190 });
       burst(b.x, b.y - 18, '#7ef4ff', 28, 290);
       for (const e of enemies) {
         if (!e.dead && Math.hypot(e.x - b.x, e.y - b.y) < 200 + e.r) {
@@ -951,6 +957,7 @@ function hitBarrel(b) {
     if (b.kind === 'crystal' || b.kind === 'geode') {
       SFX.crystalShatter();
       fxRings.push({ kind: 'nova', x: b.x, y: b.y - 14, r: 10, maxR: 180, life: 0.38, max: 0.38, col: '#62f6ff' });
+      if (typeof spawnFxAnim === 'function') spawnFxAnim('explosion_b', b.x, b.y - 14, { size: 175 });
       burst(b.x, b.y - 16, '#8ef5ff', 24, 280);
       for (const e of enemies) {
         if (!e.dead && Math.hypot(e.x - b.x, e.y - b.y) < 180 + e.r) {
@@ -1006,7 +1013,7 @@ function collect(k) {
     SFX.coin();
   }
   else if (k.kind === 'gem') { gainXp(1); SFX.gem(); }
-  else if (k.kind === 'ruby') { gainXp(5); SFX.gem(); beep(1600, 0.08, 'triangle', 0.04); }
+  else if (k.kind === 'ruby') { gainXp(5); SFX.gem(); beep(1600, 0.08, 'triangle', 0.04); if (typeof spawnFxAnim === 'function') spawnFxAnim('bling', p.x, p.y - 24, { size: 64 }); }
   else if (k.kind === 'star') {
     SFX.ult();
     if (!p.ult) p.ultMeter = Math.min(100, (p.ultMeter || 0) + 35 * (stats.furyMul || 1));
@@ -1014,6 +1021,7 @@ function collect(k) {
     score += 50;
     pushCallout(p.x, p.y - 110, '+35 FÚRIA! (Estrela Cadente)', 1.3, '#ffee55', 13);
     burst(p.x, p.y - 40, '#ffee55', 20, 220, 'diamond');
+    if (typeof spawnFxAnim === 'function') spawnFxAnim('bling', p.x, p.y - 28, { size: 88 });
   } else if (k.kind === 'potion') {
     p.hp = Math.min(stats.maxHp, p.hp + 2); SFX.potion();
     pushCallout(p.x, p.y - 110, '+2 VIDA', 1.0, '#ff7a9c', 12);
@@ -1035,6 +1043,7 @@ function collect(k) {
     shake = Math.max(shake, 5);
     if (typeof GPU_FX !== 'undefined') { GPU_FX.shockwave(p.x, p.y - 20, 420, 0.045, 0.45); GPU_FX.chroma(0.008); }
     fxRings.push({ kind: 'nova', x: p.x, y: p.y - 20, r: 20, maxR: 380, life: 0.45, max: 0.45, col: '#9beeff' });
+    if (typeof spawnFxAnim === 'function') spawnFxAnim('explosion_b', p.x, p.y - 20, { size: 220 });
     for (const e of enemies) {
       if (!e.dead && e.spawn <= 0 && Math.hypot(e.x - p.x, e.y - p.y) < 420) {
         e.freezeT = 3.8; e.slow = 4.5;
@@ -1049,7 +1058,9 @@ function collect(k) {
     SFX.potion();
     pushCallout(p.x, p.y - 54, '🍖 BANQUETE! +' + Math.ceil(heal / 2) + '♥', 1.5, '#ffcf5c', 13);
     burst(p.x, p.y - 30, '#ffcf5c', 20, 220, 'diamond');
+    if (typeof spawnFxAnim === 'function') spawnFxAnim('bling', p.x, p.y - 28, { size: 84 });
   } else if (k.kind === 'chest') {
+    if (typeof spawnFxAnim === 'function') spawnFxAnim('bling', p.x, p.y - 28, { size: 96 });
     if (typeof openChestRoulette === 'function') {
       openChestRoulette(k);
       return;

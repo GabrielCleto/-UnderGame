@@ -34,6 +34,7 @@ const MON = {
   healer_fairy: { img: 'healer_fairy', fw: 32, fh: 32, hp: 26, speed: 78, r: 16, dmg: 1, xp: 16, score: 65, scale: 1.4, fly: true, single: true, auraCol: '#4bffa5' },
   flame_fairy: { img: 'flame_fairy', fw: 32, fh: 32, hp: 24, speed: 86, r: 15, dmg: 2, xp: 15, score: 58, scale: 1.38, fly: true, single: true, auraCol: '#ff7b29' },
   frost_fairy: { img: 'frost_fairy', fw: 32, fh: 32, hp: 24, speed: 84, r: 15, dmg: 2, xp: 15, score: 58, scale: 1.38, fly: true, single: true, auraCol: '#6ee7ff' },
+  runic_wasp: { img: 'runic_wasp', fw: 48, fh: 48, cols: 11, fps: 12, hp: 28, speed: 124, r: 17, dmg: 2, xp: 14, score: 62, scale: 1.28, fly: true, auraCol: '#ffd23f' },
 };
 
 const BESTIARY_LORE = {
@@ -234,6 +235,13 @@ const BESTIARY_LORE = {
     lore: 'Espíritos cristalinos surgidos da névoa fria, capazes de resfriar até as lâminas mais incandescentes.',
     tip: 'Dica: Reduza a distância rapidamente com Giro Cortante antes que suas rajadas limitem sua rota.'
   },
+  runic_wasp: {
+    name: 'Vespa Rúnica',
+    title: 'Ferrão Dourado',
+    desc: 'Inseto blindado por placas rúnicas que orbita sua presa antes de disparar ferroadas duplas.',
+    lore: 'Nascidas perto dos antigos santuários da floresta, absorveram energia arcana em suas carapaças douradas.',
+    tip: 'Fique atento ao brilho dourado do preparo e desvie na perpendicular da ferroada dupla!'
+  },
 };
 
 const BESTIARY_ORDER = [
@@ -255,10 +263,11 @@ function wavePool() {
   if (waveEvent === 'magma_surge') return pick(['chaos_imp', 'bomber', 'snake', 'golem', 'flame_fairy']);
   const isMagma = (typeof currentBiome !== 'undefined' && currentBiome === 1);
   const isTwilight = (typeof currentBiome !== 'undefined' && currentBiome === 3);
+  const isWaspBiome = (typeof currentBiome !== 'undefined' && (currentBiome === 0 || currentBiome === 2));
   const p = [['slime', 5], ['worm', 3]];
   if (wave >= 2) p.push(['bat', 3], ['snake', 2], ['chaos_imp', 2], ['crow', 2]);
   if (wave >= 3) p.push(['bee', 2], ['bomber', 2], ['void_spider', 3], ['fly_skull', 2]);
-  if (wave >= 4) p.push(['eyeball', 2], ['bigslime', 1], ['viper', 2], ['carminite_ghast', 2]);
+  if (wave >= 4) p.push(['eyeball', 2], ['bigslime', 1], ['viper', 2], ['carminite_ghast', 2], ['runic_wasp', isWaspBiome ? 3 : 1]);
   if (wave >= 5) p.push(['healer_fairy', 1]);
   if (wave >= 6) p.push(['ghost', 2], ['flower', 1], ['sniper', 2], ['void_spider', 2], ['flame_fairy', isMagma ? 4 : 1], ['frost_fairy', isTwilight ? 4 : 1]);
   if (wave >= 7) p.push(['bigworm', 2], ['necromancer', 2]);

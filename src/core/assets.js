@@ -45,6 +45,36 @@ const IMAGE_LIST = {
   blood_obelisk: 'assets/sprites/world/blood_obelisk.png',
   ice_spire: 'assets/sprites/world/ice_spire.png',
   solar_monolith: 'assets/sprites/world/solar_monolith.png',
+  decor_flower_white: 'assets/sprites/world/decor_flower_white.png',
+  decor_flower_yellow: 'assets/sprites/world/decor_flower_yellow.png',
+  decor_flower_purple: 'assets/sprites/world/decor_flower_purple.png',
+  decor_rock_grass: 'assets/sprites/world/decor_rock_grass.png',
+  decor_pebbles: 'assets/sprites/world/decor_pebbles.png',
+  decor_stump_green: 'assets/sprites/world/decor_stump_green.png',
+  decor_bush: 'assets/sprites/world/decor_bush.png',
+  decor_lilypad: 'assets/sprites/world/decor_lilypad.png',
+  decor_reeds1: 'assets/sprites/world/decor_reeds1.png',
+  decor_reeds2: 'assets/sprites/world/decor_reeds2.png',
+  decor_boat: 'assets/sprites/world/decor_boat.png',
+  decor_rock_dark: 'assets/sprites/world/decor_rock_dark.png',
+  decor_pebbles_dark: 'assets/sprites/world/decor_pebbles_dark.png',
+  decor_stump_burned: 'assets/sprites/world/decor_stump_burned.png',
+  decor_banner_red: 'assets/sprites/world/decor_banner_red.png',
+  decor_torch: 'assets/sprites/world/decor_torch.png',
+  decor_pillar_dark: 'assets/sprites/world/decor_pillar_dark.png',
+  decor_banner_blue: 'assets/sprites/world/decor_banner_blue.png',
+  decor_grave_cross: 'assets/sprites/world/decor_grave_cross.png',
+  decor_grave_round: 'assets/sprites/world/decor_grave_round.png',
+  decor_grave_double: 'assets/sprites/world/decor_grave_double.png',
+  fx_explosion_r: 'assets/sprites/fx/explosion_r.png',
+  fx_explosion_b: 'assets/sprites/fx/explosion_b.png',
+  fx_bling: 'assets/sprites/fx/bling.png',
+};
+
+const FX_ANIM_DEFS = {
+  explosion_r: { imgKey: 'fx_explosion_r', frames: 10, fw: 48, fh: 48, fps: 20, scale: 2.0, blend: 'add' },
+  explosion_b: { imgKey: 'fx_explosion_b', frames: 10, fw: 48, fh: 48, fps: 20, scale: 2.0, blend: 'add' },
+  bling:       { imgKey: 'fx_bling',       frames: 8,  fw: 32, fh: 32, fps: 18, scale: 1.6, blend: 'add' },
 };
 
 const MONSTER_SPRITES = [
@@ -54,7 +84,7 @@ const MONSTER_SPRITES = [
   'twilight_lich', 'aether_slider', 'carminite_ghast',
   'goblin', 'necromancer', 'golem', 'sniper', 'viper', 'bomber',
   'necro_boss', 'hydra_boss', 'beholder_boss',
-  'fly_skull', 'crow', 'healer_fairy', 'flame_fairy', 'frost_fairy'
+  'fly_skull', 'crow', 'healer_fairy', 'flame_fairy', 'frost_fairy', 'runic_wasp'
 ];
 MONSTER_SPRITES.forEach(m => {
   IMAGE_LIST['m_' + m] = `assets/sprites/monsters/${m}.png`;
@@ -66,7 +96,8 @@ MONSTER_SPRITES.forEach(m => {
   'I_Chest01', 'A_Armour01', 'I_Diamond', 'heart_full', 'heart_empty', 'S_Dagger03', 'S_Earth01', 'S_Axe03', 'I_Book',
   'Ac_Medal01', 'S_Buff01', 'S_Buff03', 'S_Magic03', 'S_Magic04', 'P_Medicine01',
   'mod_gauntlet', 'mod_gem_power', 'mod_gem_time', 'mod_blood_orb', 'mod_air_sigil', 'mod_charm', 'mod_carminite', 'mod_ambrosium',
-  'I_Bouncer', 'I_CrossBlades', 'I_MagnetEclipse', 'I_RoastHeal', 'I_ChestOpen', 'I_CurseIdol', 'I_OrbFire', 'I_OrbFrost', 'I_OrbNature'
+  'I_Bouncer', 'I_CrossBlades', 'I_MagnetEclipse', 'I_RoastHeal', 'I_ChestOpen', 'I_CurseIdol', 'I_OrbFire', 'I_OrbFrost', 'I_OrbNature',
+  'S_Holy08', 'S_Fire06', 'S_Sword01', 'S_Bow07', 'Ac_Necklace04', 'I_Scroll02', 'I_GoldBar'
 ].forEach(i => (IMAGE_LIST['i_' + i] = `assets/icons/${i}.png`));
 
 function makeWhite(img) {

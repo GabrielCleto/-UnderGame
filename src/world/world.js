@@ -7,6 +7,44 @@ const WORLD = { w: COLS * TS, h: ROWS * TS };
 const ground = document.createElement('canvas');
 let trees = [], solidTrees = [], rocks = [], ponds = [], props = [];
 const _expGridBuf = [];
+let groundDecor = [];
+const BIOME_DECOR_SPEC = [
+  // 0: Floresta Ancestral
+  [
+    { key: 'decor_flower_white', w: 28, h: 28, weight: 3 },
+    { key: 'decor_flower_yellow', w: 28, h: 28, weight: 3 },
+    { key: 'decor_flower_purple', w: 28, h: 28, weight: 2 },
+    { key: 'decor_pebbles', w: 28, h: 28, weight: 2 },
+    { key: 'decor_rock_grass', w: 32, h: 32, weight: 2 },
+    { key: 'decor_bush', w: 34, h: 34, weight: 2 },
+    { key: 'decor_stump_green', w: 32, h: 32, weight: 1 },
+  ],
+  // 1: Cidadela de Magma
+  [
+    { key: 'decor_rock_dark', w: 32, h: 32, weight: 3 },
+    { key: 'decor_pebbles_dark', w: 28, h: 28, weight: 3 },
+    { key: 'decor_stump_burned', w: 32, h: 32, weight: 2 },
+    { key: 'decor_banner_red', w: 32, h: 32, weight: 1 },
+    { key: 'decor_torch', w: 30, h: 30, weight: 1 },
+  ],
+  // 2: Abismo do Vazio
+  [
+    { key: 'decor_rock_dark', w: 32, h: 32, weight: 2 },
+    { key: 'decor_pebbles_dark', w: 28, h: 28, weight: 2 },
+    { key: 'decor_flower_purple', w: 28, h: 28, weight: 2 },
+    { key: 'decor_pillar_dark', w: 32, h: 32, weight: 2 },
+    { key: 'decor_banner_blue', w: 32, h: 32, weight: 1 },
+  ],
+  // 3: Crepúsculo Sombrio
+  [
+    { key: 'decor_grave_cross', w: 32, h: 32, weight: 2 },
+    { key: 'decor_grave_round', w: 30, h: 30, weight: 2 },
+    { key: 'decor_grave_double', w: 32, h: 32, weight: 1 },
+    { key: 'decor_flower_purple', w: 26, h: 26, weight: 2 },
+    { key: 'decor_rock_dark', w: 30, h: 30, weight: 2 },
+    { key: 'decor_banner_blue', w: 32, h: 32, weight: 1 },
+  ],
+];
 
 function blocked(x, y, r) {
   if (x < 60 || y < 80 || x > WORLD.w - 60 || y > WORLD.h - 40) return true;
@@ -273,6 +311,101 @@ function buildWorld() {
       props.push({ kind: 'shroom', x: mx, y: my, r: 12, sprite: 'magic_mushroom', glow: Math.random(), noCollide: true });
     }
   }
+  applyBiomeDecor(typeof currentBiome === 'number' ? currentBiome : 0);
+}
+
+function applyBiomeDecor(biomeIdx = 0) {
+  groundDecor = [];
+  const idx = ((biomeIdx | 0) % BIOME_DECOR_SPEC.length + BIOME_DECOR_SPEC.length) % BIOME_DECOR_SPEC.length;
+  const specList = BIOME_DECOR_SPEC[idx] || BIOME_DECOR_SPEC[0];
+  const rng = typeof mulberry32 === 'function' ? mulberry32(9107 + idx * 997) : Math.random;
+  const centerX = WORLD.w / 2, centerY = WORLD.h / 2;
+  const inPond = (x, y, pad = 0) => ponds.some(p => x > p.x - pad && x < p.x + p.w + pad && y > p.y - pad && y < p.y + p.h + pad);
+
+  let totalWeight = 0;
+  for (let i = 0; i < specList.length; i++) totalWeight += (specList[i].weight || 1);
+  const pickDecor = () => {
+    let r = rng() * totalWeight;
+    for (let i = 0; i < specList.length; i++) {
+      r -= (specList[i].weight || 1);
+      if (r <= 0) return specList[i];
+    }
+    return specList[0];
+  };
+
+  let placed = 0, tries = 0;
+  while (placed < 78 && tries++ < 420) {
+    const x = 55 + rng() * (WORLD.w - 110);
+    const y = 75 + rng() * (WORLD.h - 125);
+    if (Math.hypot(x - centerX, y - centerY) <= 165) continue;
+    if (inPond(x, y, 22)) continue;
+    const d = pickDecor();
+    groundDecor.push({ key: d.key, x, y, w: d.w, h: d.h, flip: rng() < 0.5 });
+    placed++;
+  }
+
+  let boatsPlaced = 0;
+  const sortedPonds = ponds.slice().sort((a, b) => (b.w * b.h) - (a.w * a.h));
+  const boatPondSet = new Set(sortedPonds.slice(0, 2));
+  for (let i = 0; i < ponds.length; i++) {
+    const pd = ponds[i];
+    if (idx === 0) {
+      for (let r = 0; r < 4; r++) {
+        const side = r % 4;
+        let rx, ry;
+        if (side === 0) { rx = pd.x + rng() * pd.w; ry = pd.y - 4 + (rng() - 0.5) * 10; }
+        else if (side === 1) { rx = pd.x + rng() * pd.w; ry = pd.y + pd.h + 4 + (rng() - 0.5) * 10; }
+        else if (side === 2) { rx = pd.x - 4 + (rng() - 0.5) * 10; ry = pd.y + rng() * pd.h; }
+        else { rx = pd.x + pd.w + 4 + (rng() - 0.5) * 10; ry = pd.y + rng() * pd.h; }
+        groundDecor.push({ key: rng() < 0.5 ? 'decor_reeds1' : 'decor_reeds2', x: rx, y: ry, w: 32, h: 32, flip: rng() < 0.5 });
+      }
+      for (let l = 0; l < 3; l++) {
+        const padX = Math.min(pd.w * 0.25, 22), padY = Math.min(pd.h * 0.25, 20);
+        const lx = pd.x + padX + rng() * Math.max(8, pd.w - padX * 2);
+        const ly = pd.y + padY + rng() * Math.max(8, pd.h - padY * 2);
+        groundDecor.push({ key: 'decor_lilypad', x: lx, y: ly, w: 28, h: 28, flip: rng() < 0.5 });
+      }
+      if (boatsPlaced < 2 && boatPondSet.has(pd) && pd.w >= 64 && pd.h >= 64) {
+        const bx = pd.x + pd.w * (0.35 + rng() * 0.3);
+        const by = pd.y + pd.h * (0.35 + rng() * 0.3);
+        groundDecor.push({ key: 'decor_boat', x: bx, y: by, w: 31, h: 73, flip: rng() < 0.5 });
+        boatsPlaced++;
+      }
+    } else {
+      for (let r = 0; r < 4; r++) {
+        const side = r % 4;
+        let rx, ry;
+        if (side === 0) { rx = pd.x + rng() * pd.w; ry = pd.y - 10 - rng() * 8; }
+        else if (side === 1) { rx = pd.x + rng() * pd.w; ry = pd.y + pd.h + 10 + rng() * 8; }
+        else if (side === 2) { rx = pd.x - 10 - rng() * 8; ry = pd.y + rng() * pd.h; }
+        else { rx = pd.x + pd.w + 10 + rng() * 8; ry = pd.y + rng() * pd.h; }
+        const isRock = rng() < 0.5;
+        groundDecor.push({ key: isRock ? 'decor_rock_dark' : 'decor_pebbles_dark', x: rx, y: ry, w: isRock ? 32 : 28, h: isRock ? 32 : 28, flip: rng() < 0.5 });
+      }
+    }
+  }
+
+  if (typeof rebuildPixiBiomeDecor === 'function') rebuildPixiBiomeDecor();
+}
+
+function spawnFxAnim(kind, x, y, opts = {}) {
+  if (typeof FX_ANIM_DEFS === 'undefined' || !FX_ANIM_DEFS[kind] || typeof fxAnims === 'undefined') return;
+  if (fxAnims.length >= 24) fxAnims.shift();
+  const def = FX_ANIM_DEFS[kind];
+  const fps = opts.fps || def.fps || 18;
+  const dur = def.frames / fps;
+  fxAnims.push({
+    kind,
+    x,
+    y,
+    t: 0,
+    dur,
+    size: opts.size || 0,
+    scale: opts.scale || def.scale || 1.6,
+    rot: opts.rot || 0,
+    alpha: opts.alpha !== undefined ? opts.alpha : 1,
+    blend: opts.blend || def.blend || 'add',
+  });
 }
 
 function applyEventMapMutation(eventName) {
@@ -373,6 +506,7 @@ function triggerExplosion(x, y, radius, dmg, fromPlayer = true) {
     GPU_FX.zoomPunch(0.025);
   }
   fxRings.push({ kind: 'explosion', x, y, r: 12, maxR: radius, life: 0.34, max: 0.34, col: '#ff7b24' });
+  if (typeof spawnFxAnim === 'function') spawnFxAnim('explosion_r', x, y, { size: Math.max(96, radius * 1.4) });
   burst(x, y - 10, '#ff6a1a', 26, 340);
   burst(x, y - 10, '#ffe159', 16, 250);
   burst(x, y - 10, '#ffffff', 8, 160);

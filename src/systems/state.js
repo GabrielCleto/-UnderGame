@@ -3,7 +3,7 @@
 // =====================================================================
 let state = 'loading'; // loading | menu | select_char | play | levelup | shop | pause | victory | over
 let player, stats, ups, enemies, ebullets, pshots, particles, pickups, texts, slashes, bolts;
-let shrines = [], hazards = [], fxRings = [], afterimages = [], puddles = [];
+let shrines = [], hazards = [], fxRings = [], fxAnims = [], afterimages = [], puddles = [];
 let shake, freeze, wave, waveTimer, toSpawn, spawnTimer, score, coins, kills, banner, time, playTime;
 let waveTotalSpawn = 1;
 let trauma = 0.0;
@@ -165,6 +165,7 @@ function reset() {
   endlessMode = false;
   lastWaveEvent = null;
   lastBossNovaT = 0;
+  currentBiome = 0;
   buildWorld();
   if (typeof rebuildPixiWorld === 'function') rebuildPixiWorld();
   const curChar = CHARACTERS[selectedCharIndex];
@@ -200,10 +201,10 @@ function reset() {
     frenzyT: 0, shields: 0, ghostT: 0, stepT: 0, goblinT: 16, prefix: null, ironskinT: 0, thornsT: 0, starTimer: 5.0,
   };
   enemies = []; ebullets = []; pshots = []; particles = []; pickups = []; texts = []; slashes = []; bolts = [];
-  shrines = []; hazards = []; fxRings = []; afterimages = []; puddles = [];
+  shrines = []; hazards = []; fxRings = []; fxAnims = []; afterimages = []; puddles = [];
   waveEvent = null; meteorTimer = 0;
   cam = { x: player.x, y: player.y, zoom: getCamZoom(), zoomDyn: 1, lookX: 0, lookY: 0 }; shake = 0; freeze = 0; trauma = 0;
-  currentBiome = 0; shopVisitedWave = 0; rerollsUsed = 0; bansLeft = 1 + (soulUps.banish || 0); bannedUpgrades = new Set(); totalDamageDealt = 0; maxCombo = 0;
+  shopVisitedWave = 0; rerollsUsed = 0; bansLeft = 1 + (soulUps.banish || 0); bannedUpgrades = new Set(); totalDamageDealt = 0; maxCombo = 0;
   wave = 0; waveTimer = 1.0; toSpawn = 0; waveTotalSpawn = 1; spawnTimer = 0; boss = null; bossCount = 0;
   score = 0; coins = 0; kills = 0; banner = null; time = 0; playTime = 0;
   if (typeof resetChestRoulette === 'function') resetChestRoulette();

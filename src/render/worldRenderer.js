@@ -357,11 +357,16 @@ function drawEnemy(e) {
   } else if (['twilight_lich', 'aether_slider', 'carminite_ghast'].includes(e.type)) {
     col = Math.floor(e.t * 8) % 4;
     row = 0;
+  } else if (d.cols > 1 && img.naturalHeight <= (d.fh || 32) + 2) {
+    const fps = d.fps || 10;
+    col = Math.floor((e.t || 0) * fps) % d.cols;
+    row = 0;
   } else {
     col = Math.floor(e.t * (e.type === 'bat' || e.type === 'bee' ? 12 : 7)) % 3;
   }
   if (e.type === 'slime') col = e.z > 6 ? 2 : e.z > 1 ? 1 : 0;
   if (e.type === 'flower') { row = e.mode === 'open' ? 1 + (Math.floor(e.t * 10) % 3) : 0; col = Math.floor(e.t * 5) % 3; }
+  if (d.cols > 1 && img.naturalHeight <= (d.fh || 32) + 2) row = 0;
   const fw = d.single ? (d.fw || img.naturalWidth || 32) : d.fw;
   const fh = d.single ? (d.fh || img.naturalHeight || 32) : d.fh;
   const w = fw * s, h = fh * s;
@@ -457,6 +462,25 @@ function drawEnemy(e) {
     ctx.restore();
   } else if (e._healWarnMax) {
     e._healWarnMax = 0;
+  }
+
+  // Telegráfico de ferroada dupla (runic_wasp)
+  if (e.waspWarn > 0) {
+    const oy = e.y - h * 0.45 - singleYOff;
+    const pulse = 0.55 + 0.45 * Math.sin((e.t || 0) * 26);
+    const ringR = Math.max(w, h) * (0.5 + 0.12 * Math.sin((e.t || 0) * 20));
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = `rgba(255,210,63,${0.28 + 0.24 * pulse})`;
+    ctx.beginPath();
+    ctx.ellipse(e.x, oy, w * 0.68, h * 0.68, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = `rgba(255,210,63,${0.6 + 0.35 * pulse})`;
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.arc(e.x, oy, ringR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
   }
 
   if (e.type === 'twilight_lich' && (e.lichShields || 0) > 0) {
@@ -1267,6 +1291,29 @@ function drawWorld() {
   ctx.fillRect(-2000, -2000, WORLD.w + 4000, WORLD.h + 4000);
   ctx.drawImage(ground, 0, 0);
 
+  const halfW = (W / 2) / z, halfH = (H / 2) / z;
+  const viewL = cam.x - halfW - 120, viewR = cam.x + halfW + 120, viewT = cam.y - halfH - 100, viewB = cam.y + halfH + 160;
+  const vis = o => o.x > viewL && o.x < viewR && o.y > viewT && o.y < viewB;
+
+  // Decorações de chão por bioma (groundDecor)
+  if (typeof groundDecor !== 'undefined' && Array.isArray(groundDecor) && groundDecor.length) {
+    for (let i = 0; i < groundDecor.length; i++) {
+      const d = groundDecor[i];
+      if (d.x < viewL - 48 || d.x > viewR + 48 || d.y < viewT - 48 || d.y > viewB + 48) continue;
+      const im = typeof IMG !== 'undefined' ? IMG[d.key] : null;
+      if (!im || !im.complete || im.naturalWidth <= 0) continue;
+      const dw = d.w || im.naturalWidth;
+      const dh = d.h || im.naturalHeight;
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.globalAlpha = d.alpha ?? 1;
+      ctx.translate(d.x, d.y);
+      if (d.flip) ctx.scale(-1, 1);
+      ctx.drawImage(im, -dw / 2, -dh / 2, dw, dh);
+      ctx.restore();
+    }
+  }
+
   // Poças cítricas (Tuiuba), Vórtice Abissal & Ácido Tóxico
   for (const pd of puddles) {
     ctx.save();
@@ -1328,10 +1375,6 @@ function drawWorld() {
     ctx.restore();
   }
 
-  const halfW = (W / 2) / z, halfH = (H / 2) / z;
-  const viewL = cam.x - halfW - 120, viewR = cam.x + halfW + 120, viewT = cam.y - halfH - 100, viewB = cam.y + halfH + 160;
-  const vis = o => o.x > viewL && o.x < viewR && o.y > viewT && o.y < viewB;
-
   for (let i = 0; i < pickups.length; i++) {
     const k = pickups[i];
     if (vis(k)) drawPickup(k);
@@ -1387,6 +1430,34 @@ function drawWorld() {
     ctx.lineWidth = Math.max(0.5, r.kind === 'explosion' ? 8 * (1 - k * 0.5) : 4 * (1 - k * 0.5));
     ctx.beginPath(); ctx.arc(r.x, r.y, curR, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
+  }
+
+  // VFX Animados em Spritesheet (fxAnims)
+  if (typeof fxAnims !== 'undefined' && fxAnims.length && typeof FX_ANIM_DEFS !== 'undefined') {
+    for (let i = 0; i < fxAnims.length; i++) {
+      const a = fxAnims[i];
+      if (!vis(a)) continue;
+      const def = FX_ANIM_DEFS[a.kind];
+      if (!def || !def.frames) continue;
+      const img = typeof IMG !== 'undefined' ? IMG[def.imgKey] : null;
+      if (!img || !img.complete || img.naturalWidth <= 0) continue;
+      const dur = Math.max(0.001, a.dur || 0.4);
+      const frame = Math.min(def.frames - 1, Math.max(0, Math.floor((a.t / dur) * def.frames)));
+      const fw = def.fw || Math.floor(img.naturalWidth / def.frames);
+      const fh = def.fh || img.naturalHeight;
+      if (fw <= 0 || fh <= 0) continue;
+      const dw = a.size ? a.size : fw * (a.scale || def.scale || 1.6);
+      const dh = dw * (fh / fw);
+      const blend = a.blend || def.blend;
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.globalCompositeOperation = blend === 'add' ? 'lighter' : 'source-over';
+      ctx.globalAlpha = a.alpha ?? 1;
+      ctx.translate(a.x, a.y);
+      if (a.rot) ctx.rotate(a.rot);
+      ctx.drawImage(img, frame * fw, 0, fw, fh, -dw / 2, -dh / 2, dw, dh);
+      ctx.restore();
+    }
   }
 
   // Partículas com culling de viewport

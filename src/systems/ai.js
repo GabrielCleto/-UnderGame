@@ -69,7 +69,7 @@ function updateEnemy(e, dt) {
   }
   const ux = dx / d, uy = dy / d;
   if (e.type === 'ghost') e.faded = (e.t % 5) > 3.6;
-  const noLunge = e.type === 'flower' || e.type === 'goblin' || e.type === 'sniper' || e.type === 'eyeball' || e.type === 'necromancer' || e.type === 'carminite_ghast' || e.type === 'healer_fairy' || e.type === 'flame_fairy' || e.type === 'frost_fairy' || e.type === 'fly_skull' || (e.type === 'ghost' && e.faded);
+  const noLunge = e.type === 'flower' || e.type === 'goblin' || e.type === 'sniper' || e.type === 'eyeball' || e.type === 'necromancer' || e.type === 'carminite_ghast' || e.type === 'healer_fairy' || e.type === 'flame_fairy' || e.type === 'frost_fairy' || e.type === 'fly_skull' || e.type === 'runic_wasp' || (e.type === 'ghost' && e.faded);
   if (!isBossType(e.type) && !noLunge) {
     if (e.lungeWindup > 0) {
       e.lungeWindup -= dt;
@@ -456,6 +456,74 @@ function updateEnemy(e, dt) {
     }
     case 'frost_fairy': {
       [sx, sy] = updateFairyRanged(e, dt, d, ux, uy, dx, 3.0, 250, 'i_I_OrbFrost', '#6ee7ff', true);
+      break;
+    }
+    case 'runic_wasp': {
+      e.fly = true;
+      const orbitDir = e._orbitDir || (e._orbitDir = (e.id !== undefined ? (e.id % 2 === 0 ? 1 : -1) : (Math.random() < 0.5 ? 1 : -1)));
+      if (d > 245) {
+        sx = ux * e.speed;
+        sy = uy * e.speed;
+      } else if (d < 150) {
+        sx = -ux * e.speed * 0.72;
+        sy = -uy * e.speed * 0.72;
+      } else {
+        const radialBias = d < 165 ? -0.25 : 0;
+        sx = (-uy * orbitDir * 0.92 + ux * radialBias) * e.speed;
+        sy = (ux * orbitDir * 0.92 + uy * radialBias) * e.speed;
+      }
+
+      if ((e.waspBurst || 0) > 0) {
+        e.waspBurstT = (e.waspBurstT || 0) - dt;
+        if (e.waspBurstT <= 0) {
+          e.waspBurst--;
+          e.waspBurstT = 0.12;
+          const isSecond = e.waspShotIdx === 1;
+          e.waspShotIdx = (e.waspShotIdx || 0) + 1;
+          let aimX = p.x, aimY = p.y - 35;
+          if (isSecond) {
+            let pvx = 0, pvy = 0;
+            if (typeof keys !== 'undefined' && keys) {
+              if (keys['d'] || keys['arrowright']) pvx += 1;
+              if (keys['a'] || keys['arrowleft']) pvx -= 1;
+              if (keys['s'] || keys['arrowdown']) pvy += 1;
+              if (keys['w'] || keys['arrowup']) pvy -= 1;
+            }
+            const plen = Math.hypot(pvx, pvy);
+            if (plen > 0) {
+              const lead = Math.min(0.32, d / 310) * 180;
+              aimX += (pvx / plen) * lead;
+              aimY += (pvy / plen) * lead;
+            }
+          }
+          let ang = Math.atan2(aimY - (e.y - 12), aimX - e.x);
+          if (isSecond && aimX === p.x && aimY === p.y - 35) ang += orbitDir * 0.08;
+          const spd = 310;
+          ebullets.push({
+            x: e.x, y: e.y - 12,
+            vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+            r: 7, dmg: Math.max(1, e.dmg || 2), spd,
+            color: '#ffd23f', life: 2.6,
+          });
+          if (typeof beep === 'function') beep(760, 0.05, 'triangle', 0.025, -180);
+        }
+      } else if ((e.waspWarn || 0) > 0) {
+        e.waspWarn -= dt;
+        sx *= 0.35; sy *= 0.35;
+        if (e.waspWarn <= 0) {
+          e.waspWarn = 0;
+          e.waspBurst = 2;
+          e.waspBurstT = 0.02;
+          e.waspShotIdx = 0;
+          e.waspCd = 3.1;
+        }
+      } else {
+        e.waspCd = (e.waspCd !== undefined ? e.waspCd : rand(1.4, 3.1)) - dt;
+        if (e.waspCd <= 0 && d < 620) {
+          e.waspWarn = 0.36;
+          fxRings.push({ kind: 'nova', x: e.x, y: e.y - 12, r: 6, maxR: e.r + 20, life: 0.36, max: 0.36, col: '#ffd23f' });
+        }
+      }
       break;
     }
   }

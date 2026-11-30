@@ -33,3 +33,36 @@ SOFTWARE.
 ### AI-Generated Asset Disclosure (Survivors Roguelike Kit)
 
 According to the upstream `README.md`, the pixel art and UI sprites included in Survivors Roguelike Kit were generated with AI tools, while the hand-drawn sprites were created by Roo-Roo-Roo. Any pixel art or UI sprite reused from this kit is disclosed here as AI-generated content for transparency and distribution platform compliance.
+
+---
+
+## Third-Party Pixel Art Assets (OpenGameArt.org)
+
+> **License Scope Notice:** UnderGame's source code is licensed under the MIT License (see `LICENSE`). Third-party art assets listed below remain under their respective original licenses.
+
+### CC0 1.0 Universal (Public Domain)
+
+- **496 Pixel Art Icons for Medieval/Fantasy RPG** (`assets/icons/`)
+  - **Author:** Henrique Lazarini (`7Soul1`)
+  - **Source:** https://opengameart.org/content/496-pixel-art-icons-for-medievalfantasy-rpg
+  - **License:** CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/)
+
+- **OPP2017 - Sprites, characters, objects, effects** (`assets/sprites/fx/explosion_r.png`, `explosion_b.png`, `bling.png`, `assets/sprites/monsters/runic_wasp.png`)
+  - **Authors:** Hapiel and Open Pixel Project contributors (http://www.openpixelproject.com/)
+  - **Source:** https://opengameart.org/content/opp2017-sprites-characters-objects-effects
+  - **License:** CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/)
+
+### CC-BY 4.0 (Attribution Required)
+
+- **Slates [32x32px orthogonal tileset by Ivan Voirol]** (`assets/sprites/world/decor_*.png`)
+  - **Author:** Ivan Voirol
+  - **Source:** https://opengameart.org/content/slates-32x32px-orthogonal-tileset-by-ivan-voirol
+  - **License:** CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+  - **Changes:** Extracted individual 32x32 tiles and adjusted dark-stone brightness on volcanic biome rock/pebble variants (`decor_rock_dark.png`, `decor_pebbles_dark.png`).
+
+### OGA-BY 3.0 (Attribution Required)
+
+- **Fishing Game Assets Pixel Art** (`assets/sprites/world/decor_reeds1.png`, `decor_reeds2.png`, `decor_boat.png`)
+  - **Author:** CraftPix.net 2D Game Assets
+  - **Source:** https://opengameart.org/content/fishing-game-assets-pixel-art
+  - **License:** OGA-BY 3.0 (https://static.opengameart.org/OGA-BY-3.0.txt) — Used in-game only; not redistributed as a standalone asset pack.

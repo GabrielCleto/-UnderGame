@@ -175,6 +175,7 @@ function update(dt) {
       const nextBiome = Math.floor((wave - 1) / 5) % BIOMES.length;
       if (wave > 1 && nextBiome !== currentBiome) {
         currentBiome = nextBiome;
+        if (typeof applyBiomeDecor === 'function') applyBiomeDecor(currentBiome);
         SFX.shrine();
         if (SFX.portal) SFX.portal();
         if (typeof GPU_FX !== 'undefined') GPU_FX.shockwave(p.x, p.y - 24, 340, 0.045, 0.5);
@@ -493,6 +494,7 @@ function update(dt) {
         if (typeof GPU_FX !== 'undefined') GPU_FX.shockwave(h.targetX, h.targetY, 210, 0.036, 0.36);
         SFX.explode();
         fxRings.push({ kind: 'nova', x: h.targetX, y: h.targetY, r: 10, maxR: 125, life: 0.35, max: 0.35, col: '#62f6ff' });
+        if (typeof spawnFxAnim === 'function') spawnFxAnim('explosion_b', h.targetX, h.targetY, { size: 165 });
         burst(h.targetX, h.targetY, '#ffe042', 25, 240, 'spark');
         burst(h.targetX, h.targetY, '#7bf5ff', 25, 260, 'diamond');
         const starDmg = Math.round(35 + stats.dmg * 14 + wave * 4);
@@ -566,6 +568,7 @@ function update(dt) {
         if (typeof addTrauma === 'function') addTrauma(0.35);
         if (typeof GPU_FX !== 'undefined') { GPU_FX.shockwave(sh.x, sh.y, 280, 0.045, 0.45); GPU_FX.zoomPunch(0.035); }
         fxRings.push({ kind: 'nova', x: sh.x, y: sh.y, r: 16, maxR: 190, life: 0.45, max: 0.45, col: sh.col });
+        if (typeof spawnFxAnim === 'function') spawnFxAnim('bling', sh.x, sh.y - 20, { size: 120 });
         banner = { txt: sh.name + '!', sub: sh.sub, life: 2.0, max: 2.0, small: true };
         if (sh.id === 'frenzy') {
           p.frenzyT = 10;
@@ -1521,6 +1524,7 @@ function update(dt) {
         if (s.kind === 'wave' && !s.shatterCd && p.synergies && p.synergies.has('cosmic_zero') && (e.slow > 0 || e.freezeT > 0)) {
           s.shatterCd = true;
           fxRings.push({ kind: 'nova', x: e.x, y: e.y - 12, r: 10, maxR: 110, life: 0.28, max: 0.28, col: '#62f6ff' });
+          if (typeof spawnFxAnim === 'function') spawnFxAnim('explosion_b', e.x, e.y - 12, { size: 130 });
           burst(e.x, e.y - e.r, '#9beeff', 12, 240, 'diamond');
           const czList = typeof enemyGrid !== 'undefined' ? enemyGrid.query(e.x, e.y, 140, _updGridBuf2) : enemies;
           for (let ci = 0; ci < czList.length; ci++) {
@@ -1578,6 +1582,11 @@ function update(dt) {
   for (let i = 0; i < fxRings.length; i++) fxRings[i].life -= dt;
   compactInPlace(fxRings, r => r.life > 0);
   if (fxRings.length > 24) fxRings.splice(0, fxRings.length - 24);
+  if (typeof fxAnims !== 'undefined' && fxAnims.length) {
+    for (let i = 0; i < fxAnims.length; i++) fxAnims[i].t += dt;
+    compactInPlace(fxAnims, a => a.t < a.dur);
+    if (fxAnims.length > 24) fxAnims.splice(0, fxAnims.length - 24);
+  }
   for (let i = 0; i < afterimages.length; i++) afterimages[i].life -= dt;
   compactInPlace(afterimages, g => g.life > 0);
   if (afterimages.length > 16) afterimages.splice(0, afterimages.length - 16);

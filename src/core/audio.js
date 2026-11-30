@@ -608,6 +608,7 @@ const SFX = {
     if (type === 'slime') play(pick(['slime1', 'slime3', 'slime5']), 0.5);
     else if (type === 'ghost') play('shade', 0.25);
     else if (type === 'healer_fairy' || type === 'flame_fairy' || type === 'frost_fairy') { play('magic', 0.3, 0.18); play('shade', 0.2, 0.15); }
+    else if (type === 'runic_wasp') { play('clash1', 0.28, 0.2); play('magic', 0.25, 0.15); }
     else if (type === 'bat' || type === 'bee' || type === 'fly_skull' || type === 'crow') play('bite', 0.4, 0.2);
     else play(pick(['mnstr1', 'mnstr7']), 0.25, 0.15);
   },
@@ -659,6 +660,7 @@ const SFX = {
   freezeBomb: () => { play('magic', 0.55, 0.3); beep(1100, 0.22, 'triangle', 0.06, -700); },
   magnet: () => { [440, 660, 880, 1320].forEach((f, i) => setTimeout(() => beep(f, 0.09, 'sine', 0.05), i * 50)); },
   shieldBreak: () => { play(pick(['clash1', 'clash2']), 0.45, 0.12); play('shield_block', 0.65, 0.1); beep(300, 0.2, 'sawtooth', 0.06, -150); },
+  shieldBlock: () => play('shield_block', 0.48, 0.12),
   shopBuy: () => { play('coins_bag', 0.55, 0.1); beep(880, 0.12, 'triangle', 0.05, 400); },
   shopNo: () => beep(180, 0.15, 'sawtooth', 0.05, -50),
   critHit: () => play(pick(['heavy_hit1', 'heavy_hit2']), 0.42, 0.12),
