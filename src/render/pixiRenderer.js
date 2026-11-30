@@ -362,7 +362,7 @@ function initPixiRenderer() {
       bloomGlows: new SpritePool(bloomGlowLayer, 48, PIXI.BLEND_MODES.ADD),
       shots: new SpritePool(shotContainer, 48, PIXI.BLEND_MODES.NORMAL),
       ebullets: new SpritePool(ebulletContainer, 64, PIXI.BLEND_MODES.NORMAL),
-      fxAnims: new SpritePool(fxAnimsContainer, 24, PIXI.BLEND_MODES.ADD),
+      fxAnims: new SpritePool(fxAnimsContainer, 24, PIXI.BLEND_MODES.NORMAL),
     };
 
     pixiLayers = {
@@ -442,24 +442,49 @@ function buildPixiWorld() {
 
     // Limpa árvores e rochas antigas de restarts anteriores sem destruir pools compartilhados
     for (let i = 0; i < pixiTrees.length; i++) {
-      try { pixiTrees[i].cont.destroy({ children: true }); } catch (_) {}
+      try { pixiTrees[i].cont.destroy({ children: true, texture: false, baseTexture: false }); } catch (_) {}
     }
     pixiTrees.length = 0;
 
     for (let i = 0; i < pixiRocks.length; i++) {
-      try { pixiRocks[i].destroy(); } catch (_) {}
+      try { pixiRocks[i].destroy({ texture: false, baseTexture: false }); } catch (_) {}
     }
     pixiRocks.length = 0;
 
     if (typeof trees !== 'undefined' && Array.isArray(trees)) {
+      const b = typeof currentBiome === 'number' ? ((currentBiome | 0) % 4 + 4) % 4 : 0;
+      const treeTint = b === 1 ? 0xc8a496 : (b === 2 ? 0x9c82c4 : 0xffffff);
       for (let i = 0; i < trees.length; i++) {
         const t = trees[i];
+        const treeCont = new PIXI.Container();
+        treeCont.zIndex = t.y;
+
+        const key = typeof getTreeSpriteKey === 'function' ? getTreeSpriteKey(t, b) : null;
+        const im = (key && typeof IMG !== 'undefined') ? IMG[key] : null;
+        if (im && im.complete && im.naturalWidth > 0) {
+          const tex = getPixiTexture(key);
+          if (tex) {
+            const sc = key === 'tree_dead' ? 1.32 : 1.15;
+            const dw = Math.round(im.naturalWidth * sc);
+            const dh = Math.round(im.naturalHeight * sc);
+            const topSpr = new PIXI.Sprite(tex);
+            topSpr.anchor.set(0.5, 0.92);
+            topSpr.position.set(t.x, t.y + 8);
+            topSpr.scale.set(sc);
+            topSpr.tint = treeTint;
+            treeCont.addChild(topSpr);
+            entityLayer.addChild(treeCont);
+            const oy = t.y + 8 - dh * 0.92;
+            const halfW = Math.max(44, Math.round(dw * 0.52));
+            const shadowRx = Math.max(20, Math.round(dw * 0.26));
+            pixiTrees.push({ cont: treeCont, topSpr, treeObj: t, x: t.x, y: t.y, oy, halfW, shadowRx, hasSprite: true });
+            continue;
+          }
+        }
+
         const c = t.v % 2, r = t.v < 2 ? 0 : 1, tc = r;
         const trunkTex = getPixiTexture('trunk', tc * 96, 0, 96, 96);
         const topTex = getPixiTexture('treetop', c * 96, r * 96, 96, 96);
-
-        const treeCont = new PIXI.Container();
-        treeCont.zIndex = t.y;
         const ox = t.x - 48 * 1.5;
         const oy = t.y - 122 * 1.5;
 
@@ -477,7 +502,7 @@ function buildPixiWorld() {
           treeCont.addChild(topSpr);
         }
         entityLayer.addChild(treeCont);
-        pixiTrees.push({ cont: treeCont, topSpr, x: t.x, y: t.y, oy });
+        pixiTrees.push({ cont: treeCont, topSpr, treeObj: t, x: t.x, y: t.y, oy, halfW: 70, shadowRx: 0, hasSprite: false });
       }
     }
 
@@ -534,6 +559,54 @@ function rebuildPixiBiomeDecor() {
 
 function rebuildPixiWorld() {
   buildPixiWorld();
+}
+
+function refreshPixiBiomeVisuals() {
+  if (!usePixi) return;
+  try {
+    if (pixiGroundBaseTex) {
+      pixiGroundBaseTex.update();
+    }
+    const b = typeof currentBiome === 'number' ? ((currentBiome | 0) % 4 + 4) % 4 : 0;
+    const treeTint = b === 1 ? 0xc8a496 : (b === 2 ? 0x9c82c4 : 0xffffff);
+    for (let i = 0; i < pixiTrees.length; i++) {
+      const entry = pixiTrees[i];
+      if (!entry || !entry.topSpr) continue;
+      if (entry.treeObj && typeof getTreeSpriteKey === 'function') {
+        const key = getTreeSpriteKey(entry.treeObj, b);
+        const im = typeof IMG !== 'undefined' ? IMG[key] : null;
+        if (im && im.complete && im.naturalWidth > 0) {
+          const tex = getPixiTexture(key);
+          if (tex) {
+            const sc = key === 'tree_dead' ? 1.32 : 1.15;
+            const dw = Math.round(im.naturalWidth * sc);
+            const dh = Math.round(im.naturalHeight * sc);
+            if (!entry.hasSprite && entry.cont) {
+              const oldChildren = entry.cont.removeChildren();
+              for (let k = 0; k < oldChildren.length; k++) {
+                if (oldChildren[k] !== entry.topSpr) {
+                  try { oldChildren[k].destroy({ texture: false, baseTexture: false }); } catch (_) {}
+                }
+              }
+              entry.cont.addChild(entry.topSpr);
+              entry.topSpr.anchor.set(0.5, 0.92);
+              entry.topSpr.position.set(entry.x, entry.y + 8);
+              entry.hasSprite = true;
+            }
+            entry.topSpr.texture = tex;
+            entry.topSpr.scale.set(sc);
+            entry.oy = entry.y + 8 - dh * 0.92;
+            entry.halfW = Math.max(44, Math.round(dw * 0.52));
+            entry.shadowRx = Math.max(20, Math.round(dw * 0.26));
+          }
+        }
+      }
+      entry.topSpr.tint = treeTint;
+    }
+    if (typeof rebuildPixiBiomeDecor === 'function') rebuildPixiBiomeDecor();
+  } catch (err) {
+    console.warn('Erro ao atualizar visuais de bioma PixiJS:', err);
+  }
 }
 
 function getActiveCamZoom() {
@@ -627,10 +700,15 @@ function renderPixiWorld() {
       continue;
     }
     pt.cont.visible = true;
+    if (pt.hasSprite && pt.shadowRx > 0) {
+      pushShadow(pt.x, pt.y + 4, pt.shadowRx, 10, 0.28);
+    }
     if (pt.topSpr) {
       const behind = inPlay && typeof player !== 'undefined' && player &&
-        player.y < pt.y - 10 && player.y > pt.oy && Math.abs(player.x - pt.x) < 70;
-      pt.topSpr.alpha = behind ? 0.45 : 1.0;
+        player.y < pt.y - 10 && player.y > pt.oy && Math.abs(player.x - pt.x) < (pt.halfW || 70);
+      const targetAlpha = behind ? 0.45 : 1.0;
+      if (Math.abs(pt.topSpr.alpha - targetAlpha) < 0.01) pt.topSpr.alpha = targetAlpha;
+      else pt.topSpr.alpha += (targetAlpha - pt.topSpr.alpha) * 0.25;
     }
   }
 
@@ -969,9 +1047,9 @@ function renderPixiWorld() {
         const pTex = getPixiTexture('ruin_pillar');
         if (pTex) {
           const spr = pools.props.acquire(pTex);
-          spr.anchor.set(0.5, 42 / 48);
+          spr.anchor.set(0.5, 59 / 64);
           spr.position.set(b.x + sxB, b.y);
-          spr.width = 46; spr.height = 69;
+          spr.width = 40; spr.height = 80;
           spr.zIndex = b.y;
         }
       } else if (b.kind === 'statue') {
@@ -1017,7 +1095,7 @@ function renderPixiWorld() {
         }
       } else if (b.kind === 'noir_lamp') {
         const gl = pools.vfxGlows.acquire(glowTex);
-        gl.position.set(b.x, b.y - 54);
+        gl.position.set(b.x, b.y - 52);
         gl.scale.set(1.75, 1.75);
         gl.tint = 0xfff0cc;
         gl.alpha = 0.42 + 0.1 * Math.sin(curTime * 5);
@@ -1025,14 +1103,14 @@ function renderPixiWorld() {
         const nTex = getPixiTexture('noir_lamp');
         if (nTex) {
           const spr = pools.props.acquire(nTex);
-          spr.anchor.set(0.5, 43 / 48);
+          spr.anchor.set(0.5, 44 / 48);
           spr.position.set(b.x + sxB, b.y);
-          spr.width = 36; spr.height = 72;
+          spr.width = 44; spr.height = 66;
           spr.zIndex = b.y;
         }
       } else if (b.kind === 'blood_obelisk') {
         const gl = pools.vfxGlows.acquire(glowTex);
-        gl.position.set(b.x, b.y - 32);
+        gl.position.set(b.x, b.y - 38);
         gl.scale.set(1.6, 1.9);
         gl.tint = 0xff2244;
         gl.alpha = 0.45 + 0.22 * Math.sin(curTime * 6);
@@ -1040,9 +1118,9 @@ function renderPixiWorld() {
         const oTex = getPixiTexture('blood_obelisk');
         if (oTex) {
           const spr = pools.props.acquire(oTex);
-          spr.anchor.set(0.5, 43 / 48);
+          spr.anchor.set(0.5, 59 / 64);
           spr.position.set(b.x + sxB, b.y);
-          spr.width = 48; spr.height = 72;
+          spr.width = 44; spr.height = 88;
           spr.zIndex = b.y;
         }
       } else if (b.kind === 'ice_spire') {
@@ -1070,9 +1148,9 @@ function renderPixiWorld() {
         const soTex = getPixiTexture('solar_monolith');
         if (soTex) {
           const spr = pools.props.acquire(soTex);
-          spr.anchor.set(0.5, 43 / 48);
+          spr.anchor.set(0.5, 59 / 64);
           spr.position.set(b.x + sxB, b.y);
-          spr.width = 48; spr.height = 72;
+          spr.width = 44; spr.height = 88;
           spr.zIndex = b.y;
         }
       } else if (b.kind === 'void_rift') {
@@ -1584,7 +1662,10 @@ function renderPixiWorld() {
       sp.height = dh;
       sp.rotation = a.rot || 0;
       sp.alpha = a.alpha ?? 1;
-      sp.blendMode = (a.blend || def.blend) === 'add' ? PIXI.BLEND_MODES.ADD : PIXI.BLEND_MODES.NORMAL;
+      const fxBlend = a.blend || def.blend;
+      sp.blendMode = fxBlend === 'source-over'
+        ? PIXI.BLEND_MODES.NORMAL
+        : ((fxBlend === 'add' || fxBlend === 'lighter') ? PIXI.BLEND_MODES.ADD : PIXI.BLEND_MODES.NORMAL);
     }
   }
 

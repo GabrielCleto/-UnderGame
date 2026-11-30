@@ -54,7 +54,7 @@ According to the upstream `README.md`, the pixel art and UI sprites included in 
 
 ### CC-BY 4.0 (Attribution Required)
 
-- **Slates [32x32px orthogonal tileset by Ivan Voirol]** (`assets/sprites/world/decor_*.png`)
+- **Slates [32x32px orthogonal tileset by Ivan Voirol]** (`assets/sprites/world/decor_*.png`, `tile_*.png`, `ruin_pillar.png`, `noir_lamp.png`, `blood_obelisk.png`, `solar_monolith.png`)
   - **Author:** Ivan Voirol
   - **Source:** https://opengameart.org/content/slates-32x32px-orthogonal-tileset-by-ivan-voirol
   - **License:** CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
@@ -66,3 +66,17 @@ According to the upstream `README.md`, the pixel art and UI sprites included in 
   - **Author:** CraftPix.net 2D Game Assets
   - **Source:** https://opengameart.org/content/fishing-game-assets-pixel-art
   - **License:** OGA-BY 3.0 (https://static.opengameart.org/OGA-BY-3.0.txt) — Used in-game only; not redistributed as a standalone asset pack.
+
+### CC-BY-SA 3.0 (Attribution + ShareAlike for These Assets & Derivatives)
+
+> Selected strictly under **CC-BY-SA 3.0** (matching UnderGame's existing LPC assets in `docs/CREDITOS.txt`, excluding GPL). Source code remains MIT (`LICENSE`).
+
+- **[LPC] Plant Repack** (`assets/sprites/world/tree_*.png`, `decor_fern.png`)
+  - **Authors:** pennomi, laetissima, Casper Nilsson (`C.Nilsson`), Lanea Zimmerman (`Sharm`), Johann CHARLOT, Tuomo Untinen (`Reemax`), Barbara Rivera, Chris Phillips (`Team River Fox`)
+  - **Source:** https://opengameart.org/content/lpc-plant-repack
+  - **License:** CC-BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/)
+
+- **[LPC] Items and game effects** (`assets/sprites/fx/fire_burst.png`, `lightning.png`, `poison_cloud.png`, `void_pulse.png`, `holy_slash.png`, `blood_splash.png`)
+  - **Authors:** Tuomo Untinen (`Reemax`) — spell & blade VFX in `effects.png` (full pack collaborators: Johannes Sjölund `Wulax`, Lanea Zimmerman `Sharm`, Daniel Eddeland `daneeklu`, Jetrel, Gwes, Nila122, Jaidyn Reiman, pennomi, laetissima, makrohn, Stephen Challener `Redshrike`, ArtisticDude)
+  - **Source:** https://opengameart.org/content/lpc-items-and-game-effects
+  - **License:** CC-BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/)

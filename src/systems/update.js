@@ -588,6 +588,7 @@ function update(dt) {
             const e = nearSt[j];
             if (!e.dead && e.spawn <= 0 && count < 12) {
               bolts.push({ pts: [e.x + rand(-25, 25), e.y - 520, e.x, e.y - e.r], life: 0.35 });
+              if (typeof spawnFxAnim === 'function') spawnFxAnim('lightning', e.x, e.y - e.r * 0.6, { size: 84 });
               damageEnemy(e, 6 + stats.dmg * 2, sh.x, sh.y, 260, { color: '#fff36b', noFreeze: true, silent: true, source: 'bolt' });
               count++;
             }
@@ -849,6 +850,10 @@ function update(dt) {
     p.attack.t += dt;
     const prog = p.attack.t / p.attack.dur;
     if (p.char.weaponType === 'saber' && prog > 0.05 && prog < 0.78) {
+      if (p.attack.heavy && !p.attack._holyFx && typeof spawnFxAnim === 'function') {
+        p.attack._holyFx = true;
+        spawnFxAnim('holy_slash', p.x + Math.cos(p.aim) * 44, p.y - 34 + Math.sin(p.aim) * 44, { size: 108, rot: p.aim });
+      }
       const range = 96 * stats.range * (p.attack.prefSize || 1) * (p.attack.heavy ? 1.25 : 1);
       const arcHalf = 1.38 + (stats.multi || 0) * 0.35;
       const cx = p.x, cy = p.y - 35;
@@ -879,6 +884,7 @@ function update(dt) {
           const sp = Math.hypot(b.vx, b.vy) * 1.65;
           pshots.push({ kind: 'orb', source: 'saber', x: b.x, y: b.y, vx: Math.cos(p.aim) * sp, vy: Math.sin(p.aim) * sp, r: b.r + 3, dmg: stats.dmg * 2 + 2, pierce: 3, life: 2, hit: new Set() });
           SFX.reflect();
+          if (typeof spawnFxAnim === 'function') spawnFxAnim('holy_slash', b.x, b.y, { size: 78, rot: p.aim });
           burst(b.x, b.y, SABER_COLORS[saberColorIndex].hex, 10, 220);
           _emitCallout(b.x, b.y - 20, 'REBATIDA!', 0.7, '#7ff', 9);
           score += 15;
@@ -1007,6 +1013,10 @@ function update(dt) {
           const thermalSynergy = stats.fire >= 5 && stats.ice >= 4;
           if (thermalSynergy) e.slow = Math.max(e.slow, 2.2);
           const fireDmg = Math.max(1, Math.round(stats.dmg * 0.55)) + Math.floor(stats.fire / 2) + (isAwakened ? 1 : 0) + (thermalSynergy ? 3 : 0);
+          if ((!e._fireFxT || time > e._fireFxT) && Math.random() < 0.6 && typeof spawnFxAnim === 'function') {
+            e._fireFxT = time + 0.45;
+            spawnFxAnim('fire_burst', e.x, e.y - e.r * 0.5, { size: 78 });
+          }
           damageEnemy(e, fireDmg, fx, fy, 200, { color: thermalSynergy ? '#c844ff' : '#ff8a2e', noFreeze: true, silent: true, source: 'fire' });
         }
       }
@@ -1027,6 +1037,7 @@ function update(dt) {
         }
         if (bestE) {
           bolts.push({ pts: [sxF, syF, bestE.x, bestE.y - bestE.r], life: 0.22 });
+          if (typeof spawnFxAnim === 'function') spawnFxAnim('lightning', bestE.x, bestE.y - bestE.r * 0.6, { size: 84 });
           damageEnemy(bestE, 3 + stats.dmg + stats.bolt, sxF, syF, 160, { color: '#ffb830', noFreeze: true, silent: true, source: 'bolt' });
           burst(bestE.x, bestE.y - bestE.r, '#ffb830', 6, 180, 'spark');
         }
@@ -1055,6 +1066,7 @@ function update(dt) {
         hitSet.add(target);
         if (isAwakened && !isBossType(target.type)) target.slow = Math.max(target.slow, 0.8);
         if (stats.bolt >= 5 && stats.infTime >= 1) target.freezeT = Math.max(target.freezeT || 0, 1.1);
+        if (typeof spawnFxAnim === 'function') spawnFxAnim('lightning', target.x, target.y - target.r * 0.6, { size: 84 });
         damageEnemy(target, boltDmg, target.x, target.y - 10, 100, { color: '#fff36b', noFreeze: true, silent: true, source: 'bolt' });
         from = target; target = null; let nd = 210;
         const nearJump = typeof enemyGrid !== 'undefined' ? enemyGrid.query(from.x, from.y, 210, _updGridBuf2) : enemies;
@@ -1254,6 +1266,7 @@ function update(dt) {
       }
       if (pd.tick <= 0) {
         pd.tick = 0.42;
+        if (typeof spawnFxAnim === 'function') spawnFxAnim('void_pulse', pd.x, pd.y, { size: Math.max(88, pd.r * 1.15) });
         const vortexDmg = Math.max(1, Math.round(stats.dmg * 0.45)) + Math.floor((stats.vortex || 1) / 2);
         const nearVt = typeof enemyGrid !== 'undefined' ? enemyGrid.query(pd.x, pd.y, pd.r + 48, _updGridBuf1) : enemies;
         for (let vi = 0; vi < nearVt.length; vi++) {
@@ -1331,7 +1344,19 @@ function update(dt) {
   }
 
   // ---------- INIMIGOS UPDATE ----------
-  for (let i = 0; i < enemies.length; i++) updateEnemy(enemies[i], dt);
+  for (let i = 0; i < enemies.length; i++) {
+    const en = enemies[i];
+    const prevPhase = en.type === 'boss_magma_colossus' ? en.phase : null;
+    const prevShots = en.type === 'boss_magma_colossus' ? en.shots : 0;
+    updateEnemy(en, dt);
+    if (en.type === 'boss_magma_colossus' && typeof spawnFxAnim === 'function') {
+      if (prevPhase === 'magma_slam' && en.phase === 'chase') {
+        spawnFxAnim('fire_burst', en.x, en.y - 16, { size: 170 });
+      } else if (prevPhase === 'magma_fan' && en.shots < prevShots) {
+        spawnFxAnim('fire_burst', en.x, en.y - 24, { size: 115 });
+      }
+    }
+  }
   compactInPlace(enemies, e => !e.dead);
 
   // Re-indexa SpatialGrid com posições atualizadas para colisões precisas de projéteis

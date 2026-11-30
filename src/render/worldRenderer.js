@@ -8,14 +8,68 @@ function shadow(x, y, rx, ry, a = 0.28) {
 
 const TS15 = 1.5;
 const depthList = [];
+const _treeTintCache = new Map();
+
+function getTintedTreeSprite(key, sp, tintCss) {
+  const cKey = `${key}_${tintCss}`;
+  const cached = _treeTintCache.get(cKey);
+  if (cached) return cached;
+  try {
+    const c = document.createElement('canvas');
+    c.width = sp.naturalWidth;
+    c.height = sp.naturalHeight;
+    const g = c.getContext('2d');
+    if (!g) return sp;
+    g.imageSmoothingEnabled = false;
+    g.drawImage(sp, 0, 0);
+    g.globalCompositeOperation = 'multiply';
+    g.fillStyle = tintCss;
+    g.fillRect(0, 0, c.width, c.height);
+    g.globalCompositeOperation = 'destination-in';
+    g.drawImage(sp, 0, 0);
+    _treeTintCache.set(cKey, c);
+    return c;
+  } catch (_) {
+    return sp;
+  }
+}
+
 function drawTree(t) {
+  const p = player;
+  if (typeof getTreeSpriteKey === 'function') {
+    const b = typeof currentBiome === 'number' ? ((currentBiome | 0) % 4 + 4) % 4 : 0;
+    const key = getTreeSpriteKey(t, b);
+    const sp = typeof IMG !== 'undefined' ? IMG[key] : null;
+    if (sp && sp.complete && sp.naturalWidth > 0) {
+      const sc = key === 'tree_dead' ? 1.32 : 1.15;
+      const dw = Math.round(sp.naturalWidth * sc);
+      const dh = Math.round(sp.naturalHeight * sc);
+      const dx = Math.round(t.x - dw / 2);
+      const dy = Math.round(t.y - dh + 10);
+      const fadeW = Math.max(44, Math.round(dw * 0.52));
+      const behind = p && p.y < t.y - 10 && p.y > dy && Math.abs(p.x - t.x) < fadeW;
+
+      shadow(t.x, t.y + 4, Math.max(20, Math.round(dw * 0.26)), 10, 0.28);
+
+      const drawSrc = b === 1
+        ? getTintedTreeSprite(key, sp, '#c8a496')
+        : (b === 2 ? getTintedTreeSprite(key, sp, '#9c82c4') : sp);
+
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      if (behind) ctx.globalAlpha = 0.5;
+      ctx.drawImage(drawSrc, dx, dy, dw, dh);
+      ctx.restore();
+      return;
+    }
+  }
+
   const c = t.v % 2, r = t.v < 2 ? 0 : 1, tc = r;
   const ox = t.x - 48 * TS15, oy = t.y - 122 * TS15;
-  ctx.drawImage(IMG.trunk, tc * 96, 0, 96, 96, ox, oy + 64 * TS15, 96 * TS15, 96 * TS15);
-  const p = player;
+  if (IMG.trunk) ctx.drawImage(IMG.trunk, tc * 96, 0, 96, 96, ox, oy + 64 * TS15, 96 * TS15, 96 * TS15);
   const behind = p && p.y < t.y && p.y > oy && Math.abs(p.x - t.x) < 70 && p.y < t.y - 10;
   if (behind) ctx.globalAlpha = 0.5;
-  ctx.drawImage(IMG.treetop, c * 96, r * 96, 96, 96, ox, oy, 96 * TS15, 96 * TS15);
+  if (IMG.treetop) ctx.drawImage(IMG.treetop, c * 96, r * 96, 96, 96, ox, oy, 96 * TS15, 96 * TS15);
   ctx.globalAlpha = 1;
 }
 function drawRock(o) {
@@ -98,8 +152,8 @@ function drawBarrel(b) {
     return;
   }
   if (b.kind === 'pillar') {
-    if (IMG.ruin_pillar && IMG.ruin_pillar.complete) {
-      ctx.drawImage(IMG.ruin_pillar, b.x - 23 + sx, b.y - 62, 46, 69);
+    if (IMG.ruin_pillar && IMG.ruin_pillar.complete && IMG.ruin_pillar.naturalWidth > 0) {
+      ctx.drawImage(IMG.ruin_pillar, b.x - 20 + sx, b.y - 74, 40, 80);
     } else {
       ctx.fillStyle = '#3a3644'; ctx.fillRect(b.x - 14 + sx, b.y - 56, 28, 56);
       ctx.fillStyle = '#655f75'; ctx.fillRect(b.x - 10 + sx, b.y - 52, 20, 48);
@@ -107,7 +161,7 @@ function drawBarrel(b) {
     return;
   }
   if (b.kind === 'statue') {
-    if (IMG.hero_statue && IMG.hero_statue.complete) {
+    if (IMG.hero_statue && IMG.hero_statue.complete && IMG.hero_statue.naturalWidth > 0) {
       ctx.drawImage(IMG.hero_statue, b.x - 24 + sx, b.y - 65, 48, 72);
     } else {
       ctx.fillStyle = '#484452'; ctx.fillRect(b.x - 16 + sx, b.y - 58, 32, 58);
@@ -118,7 +172,7 @@ function drawBarrel(b) {
   if (b.kind === 'geode') {
     const pulse = 0.48 + 0.25 * Math.sin(time * 6);
     drawSoftHalo(b.x, b.y - 18, 28, '80,213,255', pulse);
-    if (IMG.crystal_geode && IMG.crystal_geode.complete) {
+    if (IMG.crystal_geode && IMG.crystal_geode.complete && IMG.crystal_geode.naturalWidth > 0) {
       ctx.drawImage(IMG.crystal_geode, b.x - 23 + sx, b.y - 40, 46, 46);
     } else {
       ctx.fillStyle = '#1a3045'; ctx.beginPath(); ctx.arc(b.x + sx, b.y - 18, 18, 0, Math.PI * 2); ctx.fill();
@@ -130,7 +184,7 @@ function drawBarrel(b) {
   if (b.kind === 'shroom') {
     const pulse = 0.38 + 0.22 * Math.sin(time * 4 + (b.glow || 0) * 6);
     drawSoftHalo(b.x, b.y - 12, 20, '186,69,255', pulse);
-    if (IMG.magic_mushroom && IMG.magic_mushroom.complete) {
+    if (IMG.magic_mushroom && IMG.magic_mushroom.complete && IMG.magic_mushroom.naturalWidth > 0) {
       ctx.drawImage(IMG.magic_mushroom, b.x - 15, b.y - 25, 30, 30);
     } else {
       ctx.fillStyle = '#b83bfa'; ctx.beginPath(); ctx.arc(b.x, b.y - 15, 12, Math.PI, 0); ctx.fill();
@@ -139,9 +193,9 @@ function drawBarrel(b) {
     return;
   }
   if (b.kind === 'noir_lamp') {
-    drawSoftHalo(b.x, b.y - 54, 42, '255,244,210', 0.34);
-    if (IMG.noir_lamp && IMG.noir_lamp.complete) {
-      ctx.drawImage(IMG.noir_lamp, b.x - 18 + sx, b.y - 66, 36, 72);
+    drawSoftHalo(b.x, b.y - 52, 42, '255,244,210', 0.34);
+    if (IMG.noir_lamp && IMG.noir_lamp.complete && IMG.noir_lamp.naturalWidth > 0) {
+      ctx.drawImage(IMG.noir_lamp, b.x - 22 + sx, b.y - 60, 44, 66);
     } else {
       ctx.fillStyle = '#2c2e38'; ctx.fillRect(b.x - 3 + sx, b.y - 52, 6, 52);
       ctx.fillStyle = '#fff5d6'; ctx.fillRect(b.x - 7 + sx, b.y - 62, 14, 12);
@@ -150,20 +204,20 @@ function drawBarrel(b) {
   }
   if (b.kind === 'blood_obelisk') {
     const pulse = 0.45 + 0.25 * Math.sin(time * 6);
-    drawSoftHalo(b.x, b.y - 30, 34, '255,34,68', pulse);
-    if (IMG.blood_obelisk && IMG.blood_obelisk.complete) {
-      ctx.drawImage(IMG.blood_obelisk, b.x - 24 + sx, b.y - 65, 48, 72);
+    drawSoftHalo(b.x, b.y - 38, 34, '255,34,68', pulse);
+    if (IMG.blood_obelisk && IMG.blood_obelisk.complete && IMG.blood_obelisk.naturalWidth > 0) {
+      ctx.drawImage(IMG.blood_obelisk, b.x - 22 + sx, b.y - 82, 44, 88);
     } else {
       ctx.fillStyle = '#2c1824'; ctx.fillRect(b.x - 11 + sx, b.y - 58, 22, 58);
       ctx.fillStyle = '#ff2244'; ctx.fillRect(b.x - 3 + sx, b.y - 46, 6, 26);
     }
-    txt('OBELISCO', b.x + sx, b.y - 70, 6.5, '#ff4d6d');
+    txt('OBELISCO', b.x + sx, b.y - 86, 6.5, '#ff4d6d');
     return;
   }
   if (b.kind === 'ice_spire') {
     const pulse = 0.44 + 0.22 * Math.sin(time * 5);
     drawSoftHalo(b.x, b.y - 28, 32, '126,244,255', pulse);
-    if (IMG.ice_spire && IMG.ice_spire.complete) {
+    if (IMG.ice_spire && IMG.ice_spire.complete && IMG.ice_spire.naturalWidth > 0) {
       ctx.drawImage(IMG.ice_spire, b.x - 24 + sx, b.y - 65, 48, 72);
     } else {
       ctx.fillStyle = '#70d8ff'; ctx.beginPath(); ctx.moveTo(b.x + sx, b.y - 64); ctx.lineTo(b.x + 14 + sx, b.y); ctx.lineTo(b.x - 14 + sx, b.y); ctx.closePath(); ctx.fill();
@@ -174,13 +228,13 @@ function drawBarrel(b) {
   if (b.kind === 'solar_monolith') {
     const pulse = 0.5 + 0.25 * Math.sin(time * 8);
     drawSoftHalo(b.x, b.y - 44, 36, '255,174,40', pulse);
-    if (IMG.solar_monolith && IMG.solar_monolith.complete) {
-      ctx.drawImage(IMG.solar_monolith, b.x - 24 + sx, b.y - 65, 48, 72);
+    if (IMG.solar_monolith && IMG.solar_monolith.complete && IMG.solar_monolith.naturalWidth > 0) {
+      ctx.drawImage(IMG.solar_monolith, b.x - 22 + sx, b.y - 82, 44, 88);
     } else {
       ctx.fillStyle = '#c88c34'; ctx.fillRect(b.x - 10 + sx, b.y - 48, 20, 48);
       ctx.fillStyle = '#ffb82e'; ctx.beginPath(); ctx.arc(b.x + sx, b.y - 52, 10, 0, Math.PI * 2); ctx.fill();
     }
-    txt('SOLAR', b.x + sx, b.y - 70, 6.5, '#ffd34d');
+    txt('SOLAR', b.x + sx, b.y - 86, 6.5, '#ffd34d');
     return;
   }
   if (b.kind === 'void_rift') {

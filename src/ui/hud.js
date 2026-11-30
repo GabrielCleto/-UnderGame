@@ -392,8 +392,8 @@ function drawHeroCrest(p, s, m, dt) {
   // Efeitos ativos: ícone em moldura de ferro + tempo (ícone + texto)
   const buffs = [];
   if (p.frenzyT > 0) buffs.push({ icon: 'i_S_Fire01', t: p.frenzyT.toFixed(1), col: '#ff9436' });
-  if (p.ironskinT > 0) buffs.push({ icon: 'i_A_Armour01', t: '' + Math.ceil(p.ironskinT), col: MED.goldLight });
-  if (p.thornsT > 0) buffs.push({ icon: 'i_S_Earth01', t: '' + Math.ceil(p.thornsT), col: MED.leafLight });
+  if (p.ironskinT > 0) buffs.push({ icon: 'i_A_Armour02', t: '' + Math.ceil(p.ironskinT), col: MED.goldLight });
+  if (p.thornsT > 0) buffs.push({ icon: 'i_E_Metal08', t: '' + Math.ceil(p.thornsT), col: MED.leafLight });
   if (p.prefix) buffs.push({ icon: 'i_S_Dagger03', t: p.prefix.name.slice(0, 6).toUpperCase(), col: p.prefix.color });
   if (typeof stats !== 'undefined' && (stats.curse || 0) > 0) {
     const curseImg = hudImg('i_I_CurseIdol');

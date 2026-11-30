@@ -64,3 +64,13 @@ CRÉDITOS DE ARTE E ÁUDIO (Licenças Livres)
     - Autor: CraftPix.net 2D Game Assets
     - Fonte: https://opengameart.org/content/fishing-game-assets-pixel-art
     - Licença: OGA-BY 3.0 (uso exclusivo integrado ao jogo)
+
+14. [LPC] Plant Repack (Árvores carvalho, pinheiros, outono, árvore morta e samambaias)
+    - Autores: pennomi, laetissima, Casper Nilsson (C.Nilsson), Lanea Zimmerman (Sharm), Johann CHARLOT, Tuomo Untinen (Reemax), Barbara Rivera, Chris Phillips (Team River Fox)
+    - Fonte: https://opengameart.org/content/lpc-plant-repack
+    - Licença: CC-BY-SA 3.0
+
+15. [LPC] Items and game effects (VFX fogo, raio, veneno, vórtice, corte sagrado e sangue)
+    - Autores: Tuomo Untinen (Reemax) e colaboradores LPC (Wulax, Sharm, daneeklu, Jetrel, Gwes, Nila122, Jaidyn Reiman, pennomi, laetissima, makrohn, Redshrike, ArtisticDude)
+    - Fonte: https://opengameart.org/content/lpc-items-and-game-effects
+    - Licença: CC-BY-SA 3.0

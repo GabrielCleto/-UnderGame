@@ -69,12 +69,45 @@ const IMAGE_LIST = {
   fx_explosion_r: 'assets/sprites/fx/explosion_r.png',
   fx_explosion_b: 'assets/sprites/fx/explosion_b.png',
   fx_bling: 'assets/sprites/fx/bling.png',
+  tree_oak: 'assets/sprites/world/tree_oak.png',
+  tree_pine: 'assets/sprites/world/tree_pine.png',
+  tree_tall_pine: 'assets/sprites/world/tree_tall_pine.png',
+  tree_autumn: 'assets/sprites/world/tree_autumn.png',
+  tree_dead: 'assets/sprites/world/tree_dead.png',
+  tile_grass_1: 'assets/sprites/world/tile_grass_1.png',
+  tile_grass_2: 'assets/sprites/world/tile_grass_2.png',
+  tile_dirt_1: 'assets/sprites/world/tile_dirt_1.png',
+  tile_dirt_2: 'assets/sprites/world/tile_dirt_2.png',
+  tile_flagstone_1: 'assets/sprites/world/tile_flagstone_1.png',
+  tile_flagstone_2: 'assets/sprites/world/tile_flagstone_2.png',
+  tile_flagstone_3: 'assets/sprites/world/tile_flagstone_3.png',
+  tile_dungeon_dark_1: 'assets/sprites/world/tile_dungeon_dark_1.png',
+  tile_dungeon_dark_2: 'assets/sprites/world/tile_dungeon_dark_2.png',
+  tile_bridge_h: 'assets/sprites/world/tile_bridge_h.png',
+  tile_bridge_v: 'assets/sprites/world/tile_bridge_v.png',
+  tile_water_rock: 'assets/sprites/world/tile_water_rock.png',
+  decor_signpost: 'assets/sprites/world/decor_signpost.png',
+  decor_crate: 'assets/sprites/world/decor_crate.png',
+  decor_stained_glass: 'assets/sprites/world/decor_stained_glass.png',
+  decor_fern: 'assets/sprites/world/decor_fern.png',
+  fx_fire_burst: 'assets/sprites/fx/fire_burst.png',
+  fx_lightning: 'assets/sprites/fx/lightning.png',
+  fx_poison_cloud: 'assets/sprites/fx/poison_cloud.png',
+  fx_void_pulse: 'assets/sprites/fx/void_pulse.png',
+  fx_holy_slash: 'assets/sprites/fx/holy_slash.png',
+  fx_blood_splash: 'assets/sprites/fx/blood_splash.png',
 };
 
 const FX_ANIM_DEFS = {
-  explosion_r: { imgKey: 'fx_explosion_r', frames: 10, fw: 48, fh: 48, fps: 20, scale: 2.0, blend: 'add' },
-  explosion_b: { imgKey: 'fx_explosion_b', frames: 10, fw: 48, fh: 48, fps: 20, scale: 2.0, blend: 'add' },
-  bling:       { imgKey: 'fx_bling',       frames: 8,  fw: 32, fh: 32, fps: 18, scale: 1.6, blend: 'add' },
+  explosion_r:  { imgKey: 'fx_explosion_r',  frames: 10, fw: 48, fh: 48, fps: 20, scale: 2.0, blend: 'add' },
+  explosion_b:  { imgKey: 'fx_explosion_b',  frames: 10, fw: 48, fh: 48, fps: 20, scale: 2.0, blend: 'add' },
+  bling:        { imgKey: 'fx_bling',        frames: 8,  fw: 32, fh: 32, fps: 18, scale: 1.6, blend: 'add' },
+  fire_burst:   { imgKey: 'fx_fire_burst',   frames: 6,  fw: 32, fh: 32, fps: 18, scale: 1.8, blend: 'add' },
+  lightning:    { imgKey: 'fx_lightning',    frames: 6,  fw: 32, fh: 32, fps: 22, scale: 1.9, blend: 'add' },
+  poison_cloud: { imgKey: 'fx_poison_cloud', frames: 5,  fw: 32, fh: 32, fps: 14, scale: 2.0, blend: 'source-over' },
+  void_pulse:   { imgKey: 'fx_void_pulse',   frames: 4,  fw: 32, fh: 32, fps: 14, scale: 2.1, blend: 'add' },
+  holy_slash:   { imgKey: 'fx_holy_slash',   frames: 6,  fw: 32, fh: 32, fps: 22, scale: 2.0, blend: 'add' },
+  blood_splash: { imgKey: 'fx_blood_splash', frames: 5,  fw: 32, fh: 32, fps: 18, scale: 1.6, blend: 'source-over' },
 };
 
 const MONSTER_SPRITES = [
@@ -97,7 +130,8 @@ MONSTER_SPRITES.forEach(m => {
   'Ac_Medal01', 'S_Buff01', 'S_Buff03', 'S_Magic03', 'S_Magic04', 'P_Medicine01',
   'mod_gauntlet', 'mod_gem_power', 'mod_gem_time', 'mod_blood_orb', 'mod_air_sigil', 'mod_charm', 'mod_carminite', 'mod_ambrosium',
   'I_Bouncer', 'I_CrossBlades', 'I_MagnetEclipse', 'I_RoastHeal', 'I_ChestOpen', 'I_CurseIdol', 'I_OrbFire', 'I_OrbFrost', 'I_OrbNature',
-  'S_Holy08', 'S_Fire06', 'S_Sword01', 'S_Bow07', 'Ac_Necklace04', 'I_Scroll02', 'I_GoldBar'
+  'S_Holy08', 'S_Fire06', 'S_Sword01', 'S_Bow07', 'Ac_Necklace04', 'I_Scroll02', 'I_GoldBar',
+  'A_Armour02', 'E_Metal08', 'S_Fire08'
 ].forEach(i => (IMAGE_LIST['i_' + i] = `assets/icons/${i}.png`));
 
 function makeWhite(img) {

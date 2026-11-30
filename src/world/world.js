@@ -6,6 +6,8 @@ const COLS = 50, ROWS = 38;
 const WORLD = { w: COLS * TS, h: ROWS * TS };
 const ground = document.createElement('canvas');
 let trees = [], solidTrees = [], rocks = [], ponds = [], props = [];
+let dirtPatches = [];
+let worldSeed = 4201;
 const _expGridBuf = [];
 let groundDecor = [];
 const BIOME_DECOR_SPEC = [
@@ -18,6 +20,8 @@ const BIOME_DECOR_SPEC = [
     { key: 'decor_rock_grass', w: 32, h: 32, weight: 2 },
     { key: 'decor_bush', w: 34, h: 34, weight: 2 },
     { key: 'decor_stump_green', w: 32, h: 32, weight: 1 },
+    { key: 'decor_fern', w: 46, h: 42, weight: 3 },
+    { key: 'decor_signpost', w: 30, h: 30, weight: 1 },
   ],
   // 1: Cidadela de Magma
   [
@@ -26,6 +30,7 @@ const BIOME_DECOR_SPEC = [
     { key: 'decor_stump_burned', w: 32, h: 32, weight: 2 },
     { key: 'decor_banner_red', w: 32, h: 32, weight: 1 },
     { key: 'decor_torch', w: 30, h: 30, weight: 1 },
+    { key: 'decor_crate', w: 28, h: 28, weight: 1 },
   ],
   // 2: Abismo do Vazio
   [
@@ -34,6 +39,7 @@ const BIOME_DECOR_SPEC = [
     { key: 'decor_flower_purple', w: 28, h: 28, weight: 2 },
     { key: 'decor_pillar_dark', w: 32, h: 32, weight: 2 },
     { key: 'decor_banner_blue', w: 32, h: 32, weight: 1 },
+    { key: 'decor_stained_glass', w: 26, h: 44, weight: 1 },
   ],
   // 3: Crepúsculo Sombrio
   [
@@ -43,6 +49,8 @@ const BIOME_DECOR_SPEC = [
     { key: 'decor_flower_purple', w: 26, h: 26, weight: 2 },
     { key: 'decor_rock_dark', w: 30, h: 30, weight: 2 },
     { key: 'decor_banner_blue', w: 32, h: 32, weight: 1 },
+    { key: 'decor_fern', w: 40, h: 36, weight: 1 },
+    { key: 'decor_stained_glass', w: 26, h: 44, weight: 1 },
   ],
 ];
 
@@ -106,69 +114,218 @@ function safeSpawnNear(cx, cy, minR, maxR, r = 20) {
   return { x: centerX, y: centerY };
 }
 
-function buildWorld() {
-  trees = []; solidTrees = []; rocks = []; ponds = []; props = [];
+function getTreeSpriteKey(t, biomeIdx = 0) {
+  const b = ((biomeIdx | 0) % 4 + 4) % 4;
+  const sp = (t && typeof t.speciesIdx === 'number') ? t.speciesIdx : ((t && t.v) || 0);
+  if (b === 1 || b === 2) return 'tree_dead';
+  if (b === 3) return ['tree_autumn', 'tree_pine', 'tree_dead'][Math.abs(sp) % 3];
+  return ['tree_oak', 'tree_pine', 'tree_tall_pine'][Math.abs(sp) % 3];
+}
+
+function paintBiomeGround(biomeIdx = 0) {
+  const b = ((biomeIdx | 0) % 4 + 4) % 4;
   ground.width = WORLD.w; ground.height = WORLD.h;
   const g = ground.getContext('2d');
   g.imageSmoothingEnabled = false;
 
-  // Fundo base verde sólido para eliminar qualquer artefato de transparência
-  g.fillStyle = '#225526';
-  g.fillRect(0, 0, WORLD.w, WORLD.h);
-
-  const tile = (img, tx, ty, dx, dy) => g.drawImage(img, tx * 32, ty * 32, 32, 32, dx, dy, TS, TS);
-
-  for (let y = 0; y < ROWS; y++) {
-    for (let x = 0; x < COLS; x++) {
-      const r = Math.random();
-      if (r < 0.60) {
-        tile(IMG.grass, 1, 3, x * TS, y * TS);
-      } else if (r < 0.85) {
-        tile(IMG.grassalt, 1, 3, x * TS, y * TS);
-      } else {
-        // Variações sólidas de grama na linha 5 (sempre IMG.grass para evitar quadrados vazados)
-        tile(IMG.grass, randi(0, 2), 5, x * TS, y * TS);
-      }
-    }
-  }
-  const cx = COLS / 2, cy = ROWS / 2;
-  const centerX = cx * TS, centerY = cy * TS;
-  const block = (img, bx, by, bw, bh, interiorVariants) => {
-    for (let j = 0; j < bh; j++)
+  const rng = typeof mulberry32 === 'function' ? mulberry32((worldSeed | 0) + b * 131) : Math.random;
+  const rInt = (min, max) => Math.floor(rng() * (max - min + 1)) + min;
+  const rFloat = (min, max) => min + rng() * (max - min);
+  const rPick = (arr) => arr[Math.floor(rng() * arr.length)];
+  const hasImg = (im) => Boolean(im && im.complete && im.naturalWidth > 0);
+  const tile = (img, tx, ty, dx, dy) => {
+    if (hasImg(img)) g.drawImage(img, tx * 32, ty * 32, 32, 32, dx, dy, TS, TS);
+  };
+  const drawTileImg = (img, dx, dy, w = TS, h = TS) => {
+    if (hasImg(img)) g.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight, dx, dy, w, h);
+  };
+  const block = (img, bx, by, bw, bh, interiorVariants, altTiles) => {
+    for (let j = 0; j < bh; j++) {
       for (let i = 0; i < bw; i++) {
+        const dx = (bx + i) * TS;
+        const dy = (by + j) * TS;
         const tx = i === 0 ? 0 : i === bw - 1 ? 2 : 1;
         const ty = j === 0 ? 2 : j === bh - 1 ? 4 : 3;
-        if (tx === 1 && ty === 3 && interiorVariants && Math.random() < 0.35) {
-          tile(img, randi(0, 2), 5, (bx + i) * TS, (by + j) * TS);
+        if (tx === 1 && ty === 3 && altTiles && altTiles.length && rng() < 0.35) {
+          drawTileImg(rPick(altTiles), dx, dy);
+        } else if (tx === 1 && ty === 3 && interiorVariants && rng() < 0.35) {
+          tile(img, rInt(0, 2), 5, dx, dy);
         } else {
-          tile(img, tx, ty, (bx + i) * TS, (by + j) * TS);
+          tile(img, tx, ty, dx, dy);
         }
       }
+    }
   };
-  block(IMG.dirt, cx - 4, cy - 3, 8, 6, true);
-  // 4 caminhos de lajes antigas saindo da Praça Ancestral Central (N/S/L/O)
-  for (let d = 3; d <= 9; d++) {
-    const drawFlagstone = (fx, fy) => {
-      g.fillStyle = 'rgba(42, 38, 52, 0.55)';
-      g.fillRect(fx - 18, fy - 14, 36, 28);
-      g.fillStyle = 'rgba(130, 122, 148, 0.45)';
-      g.fillRect(fx - 16, fy - 12, 15, 11);
-      g.fillRect(fx + 1, fy - 10, 14, 12);
-      g.fillRect(fx - 14, fy + 1, 28, 10);
-    };
-    drawFlagstone(centerX + d * TS, centerY + rand(-4, 4));
-    drawFlagstone(centerX - d * TS, centerY + rand(-4, 4));
-    drawFlagstone(centerX + rand(-4, 4), centerY + d * TS * 0.85);
-    drawFlagstone(centerX + rand(-4, 4), centerY - d * TS * 0.85);
+
+  const cx = COLS / 2, cy = ROWS / 2;
+  const centerX = cx * TS, centerY = cy * TS;
+  const baseColors = ['#225526', '#241717', '#161224', '#1d292d'];
+  g.fillStyle = baseColors[b];
+  g.fillRect(0, 0, WORLD.w, WORLD.h);
+
+  // 1. Piso base por bioma
+  if (b === 0) {
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const r = rng(), dx = x * TS, dy = y * TS;
+        if (r < 0.44) tile(IMG.grass, 1, 3, dx, dy);
+        else if (r < 0.68) tile(IMG.grassalt, 1, 3, dx, dy);
+        else if (r < 0.80) drawTileImg(IMG.tile_grass_1, dx, dy);
+        else if (r < 0.90) drawTileImg(IMG.tile_grass_2, dx, dy);
+        else tile(IMG.grass, rInt(0, 2), 5, dx, dy);
+      }
+    }
+  } else if (b === 1) {
+    const darkTiles = [IMG.tile_dungeon_dark_1, IMG.tile_dungeon_dark_2].filter(hasImg);
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const dx = x * TS, dy = y * TS;
+        if (darkTiles.length) drawTileImg(rPick(darkTiles), dx, dy);
+        else {
+          g.fillStyle = (x + y) % 2 === 0 ? '#271919' : '#211515';
+          g.fillRect(dx, dy, TS, TS);
+        }
+      }
+    }
+    g.fillStyle = 'rgba(38, 14, 12, 0.38)';
+    g.fillRect(0, 0, WORLD.w, WORLD.h);
+    // Fissuras sutis de brasa sem saturação excessiva
+    g.save();
+    for (let i = 0; i < 65; i++) {
+      const fx = rFloat(40, WORLD.w - 40), fy = rFloat(40, WORLD.h - 40);
+      const ang = rFloat(0, Math.PI * 2), len = rFloat(14, 34);
+      const mx = fx + Math.cos(ang) * len * 0.5 + rFloat(-5, 5);
+      const my = fy + Math.sin(ang) * len * 0.5 + rFloat(-5, 5);
+      const ex = fx + Math.cos(ang) * len;
+      const ey = fy + Math.sin(ang) * len;
+      g.strokeStyle = '#7c230f';
+      g.lineWidth = 3;
+      g.beginPath(); g.moveTo(fx, fy); g.lineTo(mx, my); g.lineTo(ex, ey); g.stroke();
+      g.strokeStyle = 'rgba(255, 95, 20, 0.28)';
+      g.lineWidth = 1.2;
+      g.beginPath(); g.moveTo(fx, fy); g.lineTo(mx, my); g.lineTo(ex, ey); g.stroke();
+    }
+    g.restore();
+  } else if (b === 2) {
+    const darkTiles = [IMG.tile_dungeon_dark_1, IMG.tile_dungeon_dark_2].filter(hasImg);
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const dx = x * TS, dy = y * TS;
+        if (darkTiles.length) drawTileImg(rPick(darkTiles), dx, dy);
+        else {
+          g.fillStyle = (x + y) % 2 === 0 ? '#181329' : '#141022';
+          g.fillRect(dx, dy, TS, TS);
+        }
+      }
+    }
+    g.fillStyle = 'rgba(20, 12, 46, 0.50)';
+    g.fillRect(0, 0, WORLD.w, WORLD.h);
+  } else {
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const r = rng(), dx = x * TS, dy = y * TS;
+        if (r < 0.42) tile(IMG.grass, 1, 3, dx, dy);
+        else if (r < 0.68) tile(IMG.grassalt, 1, 3, dx, dy);
+        else if (r < 0.84) drawTileImg(IMG.tile_grass_1, dx, dy);
+        else drawTileImg(IMG.tile_grass_2, dx, dy);
+      }
+    }
+    g.fillStyle = 'rgba(18, 30, 38, 0.48)';
+    g.fillRect(0, 0, WORLD.w, WORLD.h);
   }
-  // Praça Ancestral Central: anéis concêntricos de pedra e 8 runas místicas
+
+  // 2. Manchas de terra / cinza por bioma
+  const dirtAlts = [IMG.tile_dirt_1, IMG.tile_dirt_2].filter(hasImg);
+  for (let i = 0; i < dirtPatches.length; i++) {
+    const dp = dirtPatches[i];
+    if (b === 0) {
+      if (hasImg(IMG.dirt)) block(IMG.dirt, dp.bx, dp.by, dp.bw, dp.bh, true, dirtAlts);
+      else if (dirtAlts.length) {
+        for (let py = 0; py < dp.bh; py++)
+          for (let px = 0; px < dp.bw; px++)
+            drawTileImg(rPick(dirtAlts), (dp.bx + px) * TS, (dp.by + py) * TS);
+      }
+    } else {
+      for (let py = 0; py < dp.bh; py++) {
+        for (let px = 0; px < dp.bw; px++) {
+          const dx = (dp.bx + px) * TS, dy = (dp.by + py) * TS;
+          if (dirtAlts.length) drawTileImg(rPick(dirtAlts), dx, dy);
+          else {
+            g.fillStyle = b === 1 ? '#291a19' : b === 2 ? '#1b142d' : '#242c33';
+            g.fillRect(dx, dy, TS, TS);
+          }
+        }
+      }
+      g.fillStyle = b === 1 ? 'rgba(26, 12, 11, 0.62)' : b === 2 ? 'rgba(22, 14, 44, 0.65)' : 'rgba(18, 25, 32, 0.48)';
+      g.fillRect(dp.bx * TS, dp.by * TS, dp.bw * TS, dp.bh * TS);
+    }
+  }
+
+  // 3. Praça Central 7x5 + 4 estradas de lajotas (N/S/L/O) até ~420px
+  const flagstones = [IMG.tile_flagstone_1, IMG.tile_flagstone_2, IMG.tile_flagstone_3].filter(hasImg);
+  const drawFlagTile = (fx, fy) => {
+    g.fillStyle = b === 1 ? 'rgba(28, 18, 18, 0.72)' : b === 2 ? 'rgba(22, 15, 40, 0.72)' : b === 3 ? 'rgba(30, 38, 46, 0.68)' : 'rgba(42, 38, 52, 0.58)';
+    g.fillRect(fx - 2, fy - 2, TS + 4, TS + 4);
+    if (flagstones.length) {
+      drawTileImg(rPick(flagstones), fx, fy, TS, TS);
+    } else {
+      g.fillStyle = '#5c576b';
+      g.fillRect(fx, fy, TS, TS);
+    }
+    if (b === 1) {
+      g.fillStyle = 'rgba(36, 15, 13, 0.52)';
+      g.fillRect(fx, fy, TS, TS);
+    } else if (b === 2) {
+      g.fillStyle = 'rgba(26, 14, 52, 0.50)';
+      g.fillRect(fx, fy, TS, TS);
+    } else if (b === 3) {
+      g.fillStyle = 'rgba(130, 155, 180, 0.16)';
+      g.fillRect(fx, fy, TS, TS);
+    }
+  };
+
+  // Estradas L/O e N/S (até ~420px a partir do centro)
+  for (let distPx = Math.round(3.5 * TS); distPx <= 420; distPx += TS) {
+    drawFlagTile(centerX + distPx, centerY - TS);
+    drawFlagTile(centerX + distPx, centerY);
+    drawFlagTile(centerX - distPx - TS, centerY - TS);
+    drawFlagTile(centerX - distPx - TS, centerY);
+  }
+  for (let distPx = Math.round(2.5 * TS); distPx <= 420; distPx += TS) {
+    drawFlagTile(centerX - TS, centerY + distPx);
+    drawFlagTile(centerX, centerY + distPx);
+    drawFlagTile(centerX - TS, centerY - distPx - TS);
+    drawFlagTile(centerX, centerY - distPx - TS);
+  }
+
+  // Praça Central 7x5 com borda de pedra
+  const plazaX = centerX - 3.5 * TS;
+  const plazaY = centerY - 2.5 * TS;
+  const plazaW = 7 * TS;
+  const plazaH = 5 * TS;
+  g.fillStyle = b === 1 ? '#2e1d1b' : b === 2 ? '#23193b' : b === 3 ? '#3b4754' : '#4a4559';
+  g.fillRect(plazaX - 6, plazaY - 6, plazaW + 12, plazaH + 12);
+  g.strokeStyle = b === 1 ? '#703824' : b === 2 ? '#613ca8' : b === 3 ? '#7c91a6' : '#8b839e';
+  g.lineWidth = 3;
+  g.strokeRect(plazaX - 4, plazaY - 4, plazaW + 8, plazaH + 8);
+  for (let j = 0; j < 5; j++) {
+    for (let i = 0; i < 7; i++) {
+      drawFlagTile(plazaX + i * TS, plazaY + j * TS);
+    }
+  }
+
+  // Anéis concêntricos e 8 runas da praça central
+  const ringCol = b === 1 ? '#c46425' : b === 2 ? '#8a4fff' : b === 3 ? '#98aec4' : '#8b839e';
+  const ringInnerCol = b === 1 ? 'rgba(217, 118, 42, 0.55)' : b === 2 ? 'rgba(138, 79, 255, 0.65)' : b === 3 ? 'rgba(165, 190, 215, 0.65)' : 'rgba(139, 131, 158, 0.72)';
+  const runeOuterCol = b === 1 ? '#a8531e' : b === 2 ? '#6d35db' : b === 3 ? '#7b91a8' : '#9f96b8';
+  const runeCoreCol = b === 1 ? '#ff9b38' : b === 2 ? '#d0b3ff' : b === 3 ? '#e2eefc' : '#e4dcff';
   g.save();
-  g.fillStyle = 'rgba(45, 42, 58, 0.42)';
+  g.fillStyle = b === 1 ? 'rgba(40, 18, 14, 0.36)' : b === 2 ? 'rgba(24, 12, 48, 0.42)' : b === 3 ? 'rgba(28, 38, 48, 0.36)' : 'rgba(45, 42, 58, 0.32)';
   g.beginPath(); g.arc(centerX, centerY, 138, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = '#8b839e';
+  g.strokeStyle = ringCol;
   g.lineWidth = 4;
   g.beginPath(); g.arc(centerX, centerY, 136, 0, Math.PI * 2); g.stroke();
-  g.strokeStyle = 'rgba(139, 131, 158, 0.72)';
+  g.strokeStyle = ringInnerCol;
   g.lineWidth = 2;
   g.beginPath(); g.arc(centerX, centerY, 96, 0, Math.PI * 2); g.stroke();
   g.beginPath(); g.arc(centerX, centerY, 52, 0, Math.PI * 2); g.stroke();
@@ -176,52 +333,164 @@ function buildWorld() {
     const a = (k * Math.PI * 2) / 8;
     const rx = centerX + Math.cos(a) * 116;
     const ry = centerY + Math.sin(a) * 116;
-    g.fillStyle = '#9f96b8';
+    g.fillStyle = runeOuterCol;
     g.fillRect(rx - 5, ry - 5, 10, 10);
-    g.fillStyle = '#e4dcff';
+    g.fillStyle = runeCoreCol;
     g.fillRect(rx - 2, ry - 2, 4, 4);
   }
   g.restore();
 
+  // 4. Lagos / Poços de Lava / Lagos Abissais / Água Crepuscular
+  for (let pi = 0; pi < ponds.length; pi++) {
+    const pd = ponds[pi];
+    if (b === 0) {
+      if (hasImg(IMG.water) && pd.bx !== undefined) {
+        block(IMG.water, pd.bx, pd.by, pd.bw, pd.bh, true);
+      } else {
+        g.fillStyle = '#2462a6';
+        g.fillRect(pd.x, pd.y, pd.w, pd.h);
+      }
+      if (hasImg(IMG.tile_water_rock)) {
+        const rockCnt = rInt(1, 3);
+        for (let rk = 0; rk < rockCnt; rk++) {
+          const rx = pd.x + rFloat(12, Math.max(16, pd.w - 40));
+          const ry = pd.y + rFloat(10, Math.max(14, pd.h - 36));
+          drawTileImg(IMG.tile_water_rock, rx, ry, 30, 30);
+        }
+      }
+      // Píeres / decks de madeira em até 2 margens de lago
+      if (pi < 2 && (hasImg(IMG.tile_bridge_h) || hasImg(IMG.tile_bridge_v))) {
+        const horiz = pi % 2 === 0;
+        if (horiz && hasImg(IMG.tile_bridge_h)) {
+          const pyDeck = Math.round(pd.y + pd.h * 0.5 - 16);
+          const startX = Math.round(pd.x - 14);
+          for (let seg = 0; seg < 3; seg++) {
+            drawTileImg(IMG.tile_bridge_h, startX + seg * 30, pyDeck, 32, 32);
+          }
+        } else if (hasImg(IMG.tile_bridge_v)) {
+          const pxDeck = Math.round(pd.x + pd.w * 0.5 - 16);
+          const startY = Math.round(pd.y - 14);
+          for (let seg = 0; seg < 3; seg++) {
+            drawTileImg(IMG.tile_bridge_v, pxDeck, startY + seg * 30, 32, 32);
+          }
+        }
+      }
+    } else if (b === 1) {
+      // Poço de lava incandescente
+      g.fillStyle = '#1b1110';
+      g.fillRect(pd.x - 10, pd.y - 10, pd.w + 20, pd.h + 20);
+      g.fillStyle = '#38201c';
+      g.fillRect(pd.x - 5, pd.y - 5, pd.w + 10, pd.h + 10);
+      g.fillStyle = '#8f1e0c';
+      g.fillRect(pd.x, pd.y, pd.w, pd.h);
+      g.fillStyle = '#d94a14';
+      g.fillRect(pd.x + 8, pd.y + 8, Math.max(8, pd.w - 16), Math.max(8, pd.h - 16));
+      g.save();
+      g.strokeStyle = '#ff9b38';
+      g.lineWidth = 2.5;
+      for (let v = 0; v < 4; v++) {
+        const vx = pd.x + rFloat(12, Math.max(16, pd.w - 16));
+        const vy = pd.y + rFloat(12, Math.max(16, pd.h - 16));
+        g.beginPath();
+        g.moveTo(vx - 16, vy + rFloat(-6, 6));
+        g.lineTo(vx, vy + rFloat(-8, 8));
+        g.lineTo(vx + 18, vy + rFloat(-6, 6));
+        g.stroke();
+      }
+      g.restore();
+      if (hasImg(IMG.tile_water_rock)) {
+        drawTileImg(IMG.tile_water_rock, pd.x + 6, pd.y + 4, 28, 28);
+        g.fillStyle = 'rgba(28, 12, 10, 0.55)';
+        g.fillRect(pd.x + 6, pd.y + 4, 28, 28);
+      }
+    } else if (b === 2) {
+      // Lago abissal roxo
+      g.fillStyle = '#100a1f';
+      g.fillRect(pd.x - 10, pd.y - 10, pd.w + 20, pd.h + 20);
+      g.fillStyle = '#1f0c3a';
+      g.fillRect(pd.x, pd.y, pd.w, pd.h);
+      g.fillStyle = '#4b1a7a';
+      g.fillRect(pd.x + 10, pd.y + 10, Math.max(8, pd.w - 20), Math.max(8, pd.h - 20));
+      g.strokeStyle = 'rgba(138, 79, 255, 0.55)';
+      g.lineWidth = 2;
+      g.strokeRect(pd.x + 6, pd.y + 6, Math.max(8, pd.w - 12), Math.max(8, pd.h - 12));
+    } else {
+      // Água prateada sombria
+      g.fillStyle = '#0d1824';
+      g.fillRect(pd.x - 8, pd.y - 8, pd.w + 16, pd.h + 16);
+      g.fillStyle = '#142538';
+      g.fillRect(pd.x, pd.y, pd.w, pd.h);
+      g.fillStyle = '#1e3650';
+      g.fillRect(pd.x + 8, pd.y + 8, Math.max(8, pd.w - 16), Math.max(8, pd.h - 16));
+      if (hasImg(IMG.tile_water_rock)) {
+        drawTileImg(IMG.tile_water_rock, pd.x + 8, pd.y + 8, 26, 26);
+      }
+    }
+  }
+
+  // 5. Detalhes e pedrinhas apropriados ao bioma
+  const inPondGround = (x, y, pad = 10) => ponds.some(pd => x > pd.x - pad && x < pd.x + pd.w + pad && y > pd.y - pad && y < pd.y + pd.h + pad);
+  const inPlazaGround = (x, y) => Math.abs(x - centerX) < 185 && Math.abs(y - centerY) < 140;
+  for (let i = 0; i < 200; i++) {
+    const x = rFloat(40, WORLD.w - 40), y = rFloat(60, WORLD.h - 40);
+    if (inPondGround(x, y, 12) || inPlazaGround(x, y)) continue;
+    if ((b === 0 || b === 3) && rng() < 0.55 && hasImg(IMG.grass)) {
+      g.drawImage(IMG.grass, 0, rng() < 0.5 ? 0 : 32, 32, 32, x, y, TS, TS);
+      if (b === 3) {
+        g.fillStyle = 'rgba(18, 30, 38, 0.45)';
+        g.fillRect(x, y, TS, TS);
+      }
+    } else if (hasImg(IMG.rock)) {
+      const p = rPick([[35, 0, 16, 9], [43, 11, 18, 15], [34, 13, 10, 6]]);
+      g.drawImage(IMG.rock, p[0], p[1], p[2], p[3], x, y, p[2] * 1.5, p[3] * 1.5);
+    }
+  }
+
+  if (b === 0) {
+    const flowerCols = ['#ffd84a', '#ff6b9d', '#7ee8ff', '#ffffff'];
+    for (let i = 0; i < 220; i++) {
+      const fx = rFloat(40, WORLD.w - 40), fy = rFloat(60, WORLD.h - 40);
+      if (Math.hypot(fx - centerX, fy - centerY) < 180) continue;
+      if (inPondGround(fx, fy, 10)) continue;
+      g.fillStyle = '#1f4d20';
+      g.fillRect(fx - 2, fy + 1, 5, 3);
+      g.fillStyle = rPick(flowerCols);
+      g.fillRect(fx - 2, fy - 2, 4, 4);
+      g.fillStyle = '#fff9d6';
+      g.fillRect(fx - 1, fy - 1, 2, 2);
+    }
+  }
+}
+
+function buildWorld() {
+  trees = []; solidTrees = []; rocks = []; ponds = []; props = [];
+  dirtPatches = [];
+  worldSeed = Math.floor(Math.random() * 1000000);
+  const cx = COLS / 2, cy = ROWS / 2;
+  const centerX = cx * TS, centerY = cy * TS;
+
+  dirtPatches.push({ bx: cx - 4, by: cy - 3, bw: 8, bh: 6, isCenter: true });
   for (let n = 0; n < 9; n++) {
     const bw = randi(3, 6), bh = randi(3, 5);
-    block(IMG.dirt, randi(1, COLS - bw - 1), randi(1, ROWS - bh - 1), bw, bh, true);
+    dirtPatches.push({ bx: randi(1, COLS - bw - 1), by: randi(1, ROWS - bh - 1), bw, bh, isCenter: false });
   }
+
   let tries = 0;
   while (ponds.length < 4 && tries++ < 100) {
     const bw = randi(4, 7), bh = randi(3, 5);
     const bx = randi(2, COLS - bw - 2), by = randi(2, ROWS - bh - 2);
     if (Math.abs(bx + bw / 2 - cx) < 9 && Math.abs(by + bh / 2 - cy) < 7) continue;
-    const rect = { x: bx * TS + 18, y: by * TS + 22, w: bw * TS - 36, h: bh * TS - 40 };
+    const rect = { x: bx * TS + 18, y: by * TS + 22, w: bw * TS - 36, h: bh * TS - 40, bx, by, bw, bh };
     if (ponds.some(p => rect.x < p.x + p.w + 150 && rect.x + rect.w > p.x - 150 && rect.y < p.y + p.h + 150 && rect.y + rect.h > p.y - 150)) continue;
-    block(IMG.water, bx, by, bw, bh, true);
     ponds.push(rect);
   }
-  for (let i = 0; i < 220; i++) {
-    const x = rand(0, WORLD.w), y = rand(0, WORLD.h);
-    if (blocked(x, y, 10)) continue;
-    if (Math.random() < 0.6) g.drawImage(IMG.grass, 0, Math.random() < 0.5 ? 0 : 32, 32, 32, x, y, TS, TS);
-    else {
-      const p = pick([[35, 0, 16, 9], [43, 11, 18, 15], [34, 13, 10, 6]]);
-      g.drawImage(IMG.rock, p[0], p[1], p[2], p[3], x, y, p[2] * 1.5, p[3] * 1.5);
-    }
-  }
-  // Flores silvestres coloridas espalhadas pela grama
-  const flowerCols = ['#ffd84a', '#ff6b9d', '#7ee8ff', '#ffffff'];
-  for (let i = 0; i < 240; i++) {
-    const fx = rand(40, WORLD.w - 40), fy = rand(60, WORLD.h - 40);
-    if (Math.hypot(fx - centerX, fy - centerY) < 160) continue;
-    if (ponds.some(pd => fx > pd.x - 10 && fx < pd.x + pd.w + 10 && fy > pd.y - 10 && fy < pd.y + pd.h + 10)) continue;
-    g.fillStyle = '#1f4d20';
-    g.fillRect(fx - 2, fy + 1, 5, 3);
-    g.fillStyle = pick(flowerCols);
-    g.fillRect(fx - 2, fy - 2, 4, 4);
-    g.fillStyle = '#fff9d6';
-    g.fillRect(fx - 1, fy - 1, 2, 2);
-  }
+
+  const curBiome = typeof currentBiome === 'number' ? currentBiome : 0;
+  paintBiomeGround(curBiome);
+
   tries = 0;
   while (trees.length < 55 && tries++ < 2000) {
-    const t = { x: rand(70, WORLD.w - 70), y: rand(140, WORLD.h - 30), r: 20, v: randi(0, 3) };
+    const t = { x: rand(70, WORLD.w - 70), y: rand(140, WORLD.h - 30), r: 20, v: randi(0, 3), speciesIdx: randi(0, 2) };
     if (Math.hypot(t.x - WORLD.w / 2, t.y - WORLD.h / 2) < 300) continue;
     if (trees.some(o => dist(o, t) < 120)) continue;
     if (blocked(t.x, t.y, 40)) continue;
@@ -229,12 +498,12 @@ function buildWorld() {
     solidTrees.push(t);
   }
   for (let x = -20; x < WORLD.w + 60; x += 70) {
-    trees.push({ x: x + rand(-10, 10), y: 40 + rand(-8, 8), r: 0, v: randi(0, 3), deco: true });
-    trees.push({ x: x + rand(-10, 10), y: WORLD.h + 90, r: 0, v: randi(0, 3), deco: true });
+    trees.push({ x: x + rand(-10, 10), y: 40 + rand(-8, 8), r: 0, v: randi(0, 3), speciesIdx: randi(0, 2), deco: true });
+    trees.push({ x: x + rand(-10, 10), y: WORLD.h + 90, r: 0, v: randi(0, 3), speciesIdx: randi(0, 2), deco: true });
   }
   for (let y = 120; y < WORLD.h + 60; y += 70) {
-    trees.push({ x: -10 + rand(-8, 8), y, r: 0, v: randi(0, 3), deco: true });
-    trees.push({ x: WORLD.w + 10 + rand(-8, 8), y, r: 0, v: randi(0, 3), deco: true });
+    trees.push({ x: -10 + rand(-8, 8), y, r: 0, v: randi(0, 3), speciesIdx: randi(0, 2), deco: true });
+    trees.push({ x: WORLD.w + 10 + rand(-8, 8), y, r: 0, v: randi(0, 3), speciesIdx: randi(0, 2), deco: true });
   }
   tries = 0;
   while (rocks.length < 22 && tries++ < 1000) {
@@ -311,12 +580,13 @@ function buildWorld() {
       props.push({ kind: 'shroom', x: mx, y: my, r: 12, sprite: 'magic_mushroom', glow: Math.random(), noCollide: true });
     }
   }
-  applyBiomeDecor(typeof currentBiome === 'number' ? currentBiome : 0);
+  applyBiomeDecor(curBiome, true);
 }
 
-function applyBiomeDecor(biomeIdx = 0) {
+function applyBiomeDecor(biomeIdx = 0, skipGroundPaint = false) {
   groundDecor = [];
   const idx = ((biomeIdx | 0) % BIOME_DECOR_SPEC.length + BIOME_DECOR_SPEC.length) % BIOME_DECOR_SPEC.length;
+  if (!skipGroundPaint && typeof paintBiomeGround === 'function') paintBiomeGround(idx);
   const specList = BIOME_DECOR_SPEC[idx] || BIOME_DECOR_SPEC[0];
   const rng = typeof mulberry32 === 'function' ? mulberry32(9107 + idx * 997) : Math.random;
   const centerX = WORLD.w / 2, centerY = WORLD.h / 2;
@@ -385,7 +655,8 @@ function applyBiomeDecor(biomeIdx = 0) {
     }
   }
 
-  if (typeof rebuildPixiBiomeDecor === 'function') rebuildPixiBiomeDecor();
+  if (typeof refreshPixiBiomeVisuals === 'function') refreshPixiBiomeVisuals();
+  else if (typeof rebuildPixiBiomeDecor === 'function') rebuildPixiBiomeDecor();
 }
 
 function spawnFxAnim(kind, x, y, opts = {}) {
